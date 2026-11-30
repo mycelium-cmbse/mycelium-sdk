@@ -171,12 +171,6 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             handlebars.RegisterHelper("Class.QuerySqlChainUpdatableRelationProperties",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QuerySqlChainUpdatableRelationProperties}}").QuerySqlChainUpdatableRelationProperties());
 
-            handlebars.RegisterHelper("Class.QueryManagedReferencesAssignedOnCreate",
-                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedReferencesAssignedOnCreate}}").QueryManagedReferencesAssignedOnCreate());
-
-            handlebars.RegisterHelper("Class.QueryManagedReferencesAssignedOnUpdate",
-                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedReferencesAssignedOnUpdate}}").QueryManagedReferencesAssignedOnUpdate());
-
             handlebars.RegisterHelper("Class.QueryManagedTimestampsAssignedOnCreate",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedTimestampsAssignedOnCreate}}").QueryManagedTimestampsAssignedOnCreate());
 
@@ -242,7 +236,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         }
 
         /// <summary>
-        /// Registers the class helpers that select the ownership, reference and required-part content of a generated service.
+        /// Registers the class helpers that select the ownership, reference, required-part and managed-reference content of a generated service.
         /// </summary>
         /// <param name="handlebars">
         /// The Handlebars environment in which the service class helpers are registered.
@@ -268,6 +262,12 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
 
             handlebars.RegisterHelper("Class.QueryRequiredPartProperties",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryRequiredPartProperties}}").QueryRequiredPartProperties());
+
+            handlebars.RegisterHelper("Class.QueryManagedReferencesAssignedOnCreate",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedReferencesAssignedOnCreate}}").QueryManagedReferencesAssignedOnCreate());
+
+            handlebars.RegisterHelper("Class.QueryManagedReferencesAssignedOnUpdate",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedReferencesAssignedOnUpdate}}").QueryManagedReferencesAssignedOnUpdate());
         }
 
         /// <summary>

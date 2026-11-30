@@ -215,6 +215,42 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
             return parts;
         }
         {{ /if }}
+        {{ #if (#Class.QueryManagedReferencesAssignedOnCreate this) }}
+
+        /// <summary>
+        /// Assigns the acting user to the managed references that the server sets when an object of this class is created.
+        /// </summary>
+        /// <param name="thing">
+        /// The object about to be stored, whose managed references are assigned.
+        /// </param>
+        /// <param name="actingUserId">
+        /// The identifier of the acting user.
+        /// </param>
+        protected override void AssignManagedValuesOnCreate({{ #Class.WriteDtoInterfaceIdentifier this }} thing, Guid actingUserId)
+        {
+            {{ #each (#Class.QueryManagedReferencesAssignedOnCreate this) as | property | }}
+            thing.{{ #Property.WritePropertyName property }} = actingUserId;
+            {{ /each }}
+        }
+        {{ /if }}
+        {{ #if (#Class.QueryManagedReferencesAssignedOnUpdate this) }}
+
+        /// <summary>
+        /// Assigns the acting user to the managed references that the server sets when an object of this class is updated.
+        /// </summary>
+        /// <param name="thing">
+        /// The new state of the object, whose managed references are assigned.
+        /// </param>
+        /// <param name="actingUserId">
+        /// The identifier of the acting user.
+        /// </param>
+        protected override void AssignManagedValuesOnUpdate({{ #Class.WriteDtoInterfaceIdentifier this }} thing, Guid actingUserId)
+        {
+            {{ #each (#Class.QueryManagedReferencesAssignedOnUpdate this) as | property | }}
+            thing.{{ #Property.WritePropertyName property }} = actingUserId;
+            {{ /each }}
+        }
+        {{ /if }}
     }
 }
 

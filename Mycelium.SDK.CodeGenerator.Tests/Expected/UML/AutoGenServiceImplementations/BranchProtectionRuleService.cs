@@ -103,6 +103,35 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
 
             return ids;
         }
+
+        /// <summary>
+        /// Assigns the acting user to the managed references that the server sets when an object of this class is created.
+        /// </summary>
+        /// <param name="thing">
+        /// The object about to be stored, whose managed references are assigned.
+        /// </param>
+        /// <param name="actingUserId">
+        /// The identifier of the acting user.
+        /// </param>
+        protected override void AssignManagedValuesOnCreate(IBranchProtectionRule thing, Guid actingUserId)
+        {
+            thing.CreatedBy = actingUserId;
+            thing.UpdatedBy = actingUserId;
+        }
+
+        /// <summary>
+        /// Assigns the acting user to the managed references that the server sets when an object of this class is updated.
+        /// </summary>
+        /// <param name="thing">
+        /// The new state of the object, whose managed references are assigned.
+        /// </param>
+        /// <param name="actingUserId">
+        /// The identifier of the acting user.
+        /// </param>
+        protected override void AssignManagedValuesOnUpdate(IBranchProtectionRule thing, Guid actingUserId)
+        {
+            thing.UpdatedBy = actingUserId;
+        }
     }
 }
 
