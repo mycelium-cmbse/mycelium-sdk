@@ -81,8 +81,8 @@ The Fabric export applies the `Mycelium` UML profile inside `mycelium-fabric.xmi
 - **«managed»** (`QueryIsManaged`) marks a property whose value the server sets. It receives no generated data-validation rule. DTO, POCO, JSON and MessagePack output do not change for it.
 - **`onAction`** is the tagged value of «managed» that states when the server assigns the value: `OnCreate`, `OnUpdate` or both, comma-separated. It is exported only in Enterprise Architect's `xmi:Extension` block. Any other value fails generation. A managed property without `onAction` is set by Fabric's business logic and gets no generated assignment.
 - **`onAction` drives assignment in generated code, never in hand-written code.** The type of the property decides the value:
-  - a single reference receives the acting user's identifier, through the generated `AssignManagedValuesOnCreate` / `AssignManagedValuesOnUpdate` overrides that Fabric's hand-written `DaoBase` calls;
-  - a single `DateTime` receives the transaction time, written by the generated DAO statements through the generated schema function `fabric.now_utc()`, which returns UTC text ending in `Z`. An update keeps the stored value of a property assigned on creation only;
+  - a single reference receives the acting user's identifier, through the `AssignManagedValuesOnCreate` / `AssignManagedValuesOnUpdate` overrides of the generated services, which Fabric's hand-written `ServiceBase` calls. The DAOs assign no reference;
+  - a single `DateTime` receives the transaction time, written by the generated DAO statements through the generated schema function `fabric.now_utc()`, which returns UTC text ending in `Z`. The statements return the assigned times, and the generated `ApplyManagedTimesOnCreate` / `ApplyManagedTimesOnUpdate` overrides apply them to the DTO passed in. An update keeps the stored value of a property assigned on creation only;
   - a collection or any other type fails generation, naming the property.
 
 ### Relational storage of associations
