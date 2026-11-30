@@ -115,15 +115,11 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         /// <param name="deSerializer">
         /// The deserializer that turns a stored JSON document back into a DTO.
         /// </param>
-        /// <param name="managedValueProvider">
-        /// The provider of the acting user's identifier, which the server assigns to managed references.
-        /// </param>
         /// <exception cref="ArgumentNullException">
-        /// Thrown when <paramref name="serializer" />, <paramref name="deSerializer" /> or <paramref name="managedValueProvider" /> is
-        /// <see langword="null" />.
+        /// Thrown when <paramref name="serializer" /> or <paramref name="deSerializer" /> is <see langword="null" />.
         /// </exception>
-        public {{ this.Name }}Dao(ISerializer serializer, IDeSerializer deSerializer, IManagedValueProvider managedValueProvider)
-            : base(serializer, deSerializer, managedValueProvider)
+        public {{ this.Name }}Dao(ISerializer serializer, IDeSerializer deSerializer)
+            : base(serializer, deSerializer)
         {
         }
 
@@ -238,42 +234,6 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         {
             {{ #each (#Class.QueryManagedTimestamps this) as | property | }}
             dto.{{ #Property.WritePropertyName property }} = reader.GetFieldValue<DateTime>({{ @index }});
-            {{ /each }}
-        }
-        {{ /if }}
-        {{ #if (#Class.QueryManagedReferencesAssignedOnCreate this) }}
-
-        /// <summary>
-        /// Assigns the acting user to the managed references that the server sets when an object of this class is created.
-        /// </summary>
-        /// <param name="dto">
-        /// The object about to be stored, whose managed references are assigned.
-        /// </param>
-        /// <param name="actingUserId">
-        /// The identifier of the acting user.
-        /// </param>
-        protected override void AssignManagedValuesOnCreate({{ #Class.WriteDtoInterfaceIdentifier this }} dto, Guid actingUserId)
-        {
-            {{ #each (#Class.QueryManagedReferencesAssignedOnCreate this) as | property | }}
-            dto.{{ #Property.WritePropertyName property }} = actingUserId;
-            {{ /each }}
-        }
-        {{ /if }}
-        {{ #if (#Class.QueryManagedReferencesAssignedOnUpdate this) }}
-
-        /// <summary>
-        /// Assigns the acting user to the managed references that the server sets when an object of this class is updated.
-        /// </summary>
-        /// <param name="dto">
-        /// The new state of the object, whose managed references are assigned.
-        /// </param>
-        /// <param name="actingUserId">
-        /// The identifier of the acting user.
-        /// </param>
-        protected override void AssignManagedValuesOnUpdate({{ #Class.WriteDtoInterfaceIdentifier this }} dto, Guid actingUserId)
-        {
-            {{ #each (#Class.QueryManagedReferencesAssignedOnUpdate this) as | property | }}
-            dto.{{ #Property.WritePropertyName property }} = actingUserId;
             {{ /each }}
         }
         {{ /if }}
