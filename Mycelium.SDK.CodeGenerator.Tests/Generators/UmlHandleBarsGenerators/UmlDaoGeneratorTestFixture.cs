@@ -171,6 +171,43 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
         }
 
         [Test]
+        public async Task VerifyThatDaosWithoutManagedTimesReturnNothingFromTheirWrites()
+        {
+            var untimedModel = GeneratorSetupFixture.ReadFunctionalData();
+
+            var concreteClass = GeneratorSetupFixture.QueryFunctionalDataPackage(untimedModel).QueryPackages()
+                .SelectMany(package => package.PackagedElement.OfType<IClass>())
+                .Where(umlClass => !umlClass.IsAbstract && umlClass.QueryManagedTimestamps().Count > 0)
+                .OrderBy(umlClass => umlClass.Name, StringComparer.Ordinal)
+                .First();
+
+            foreach (var property in concreteClass.QueryManagedTimestamps())
+            {
+                property.IsDerived = true;
+            }
+
+            var outputDirectory = new DirectoryInfo(Path.Combine(TestContext.CurrentContext.TestDirectory, "UML", "_UntimedDao"));
+
+            if (outputDirectory.Exists)
+            {
+                outputDirectory.Delete(true);
+            }
+
+            await new UmlDaoGenerator().GenerateAsync(untimedModel, outputDirectory);
+
+            var source = await GeneratorSetupFixture.ReadSourceAsync(Path.Combine(outputDirectory.FullName, $"{concreteClass.Name}Dao.cs"));
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(concreteClass.QueryManagedTimestamps(), Is.Empty, $"The class '{concreteClass.Name}' still declares managed times.");
+
+                Assert.That(source, Does.Not.Contain("RETURNING"), $"The DAO of '{concreteClass.Name}' returns values from a write although it has no managed times.");
+
+                Assert.That(source, Does.Not.Contain("ApplyManagedTimes"), $"The DAO of '{concreteClass.Name}' applies managed times although it has none.");
+            }
+        }
+
+        [Test]
         public async Task VerifyThatGenerationRejectsCollidingParameterNames()
         {
             var collidingModel = GeneratorSetupFixture.ReadFunctionalData();
