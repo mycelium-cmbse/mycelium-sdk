@@ -13,7 +13,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Expected
 
     /// <summary>
     /// Supplies the SysML v2 and KerML metaclass names selected for representative generated-source golden comparisons.
-    /// The selection mirrors the INTERESTING CLASSES sections of the uml4net model inspector report of SysML_only_xmi.uml (packages SysML and KerML).
+    /// The selection mirrors the INTERESTING CLASSIFIERS sections of the uml4net model inspector report of SysML_only_xmi.uml (packages SysML and KerML).
     /// </summary>
     public sealed class RepresentativeElementClasses : IEnumerable<string>
     {
@@ -26,17 +26,23 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Expected
             "AnnotatingElement",
             "Annotation",
             "Association",
+            "AttributeUsage",
             "BooleanExpression",
+            "CalculationUsage",
+            "CaseUsage",
+            "ConjugatedPortDefinition",
+            "ConjugatedPortTyping",
             "ConnectionUsage",
+            "Connector",
             "Dependency",
             "Element",
             "EnumerationDefinition",
-            "Expose",
             "Feature",
-            "FeatureChainExpression",
-            "FeatureMembership",
             "FeatureTyping",
+            "FeatureValue",
             "Flow",
+            "FramedConcernMembership",
+            "InterfaceUsage",
             "LiteralInteger",
             "LiteralRational",
             "Membership",
@@ -44,14 +50,15 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Expected
             "Namespace",
             "OccurrenceUsage",
             "OwningMembership",
-            "PortConjugation",
             "ReferenceSubsetting",
             "Relationship",
-            "RequirementConstraintMembership",
             "RequirementUsage",
+            "SelectExpression",
             "Subclassification",
             "TextualRepresentation",
+            "TriggerInvocationExpression",
             "Usage",
+            "VariantMembership",
             "VerificationCaseDefinition",
             "ViewpointDefinition"
         ];
