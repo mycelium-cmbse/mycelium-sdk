@@ -160,14 +160,16 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         /// Gets the statements that store a new object: the root row with its JSON document without reference members, one row per class from
         /// the root down to this class with the scalar reference columns declared there, and the rows of every link-table collection.
         {{ #if (#Class.QueryManagedTimestampsAssignedOnCreate this) }}
-        /// The database assigns the transaction time to the managed date and time values assigned on creation.
+        /// The database assigns the transaction time to the managed date and time values assigned on creation, and the root insert returns them
+        /// for <see cref="ApplyManagedTimesOnCreate" />.
         {{ /if }}
         /// </summary>
         protected override string CreateSql => """
             {{ #with this as | daoClass | }}
             {{ #each (#Class.QuerySqlInheritanceChain daoClass) as | umlClass | }}
             INSERT INTO {{ #SQL.WriteSchemaName }}.{{ #Class.WriteSqlTableName umlClass }} ({{ #SQL.WriteIdentityColumnName }}{{ #if @first }}, {{ #SQL.WriteClassKindColumnName }}, {{ #SQL.WriteDataColumnName }}{{ /if }}{{ #each (#Class.QuerySqlColumnProperties umlClass) as | property | }}, {{ #Property.WriteSqlColumnName property }}{{ /each }})
-            VALUES (@{{ #SQL.WriteIdentityColumnName }}{{ #if @first }}, @{{ #SQL.WriteClassKindColumnName }}, {{> dao-data-value daoClass }}{{ #if (#Class.QueryManagedTimestampsAssignedOnCreate daoClass) }} || jsonb_build_object({{ #each (#Class.QueryManagedTimestampsAssignedOnCreate daoClass) as | timestamp | }}{{ #unless @first }}, {{ /unless }}'{{ #String.LowerCaseFirstLetter timestamp.Name }}', {{ #SQL.WriteSchemaName }}.{{ #SQL.WriteTransactionTimeFunctionName }}(){{ /each }}){{ /if }}{{ /if }}{{ #each (#Class.QuerySqlColumnProperties umlClass) as | property | }}, @{{ #Property.WriteSqlParameterName property }}{{ /each }});
+            VALUES (@{{ #SQL.WriteIdentityColumnName }}{{ #if @first }}, @{{ #SQL.WriteClassKindColumnName }}, {{> dao-data-value daoClass }}{{ #if (#Class.QueryManagedTimestampsAssignedOnCreate daoClass) }} || jsonb_build_object({{ #each (#Class.QueryManagedTimestampsAssignedOnCreate daoClass) as | timestamp | }}{{ #unless @first }}, {{ /unless }}'{{ #String.LowerCaseFirstLetter timestamp.Name }}', {{ #SQL.WriteSchemaName }}.{{ #SQL.WriteTransactionTimeFunctionName }}(){{ /each }}){{ /if }}{{ /if }}{{ #each (#Class.QuerySqlColumnProperties umlClass) as | property | }}, @{{ #Property.WriteSqlParameterName property }}{{ /each }}){{ #if @first }}{{ #if (#Class.QueryManagedTimestampsAssignedOnCreate daoClass) }}
+            RETURNING {{ #each (#Class.QueryManagedTimestampsAssignedOnCreate daoClass) as | timestamp | }}{{ #unless @first }}, {{ /unless }}({{ #SQL.WriteDataColumnName }} ->> '{{ #String.LowerCaseFirstLetter timestamp.Name }}')::timestamptz{{ /each }}{{ /if }}{{ /if }};
             {{ /each }}
             {{ /with }}
             {{ #each (#Class.QuerySqlInheritanceChain this) as | umlClass | }}
@@ -181,7 +183,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         /// Gets the statement that replaces the JSON document of one stored object of this class, without its reference members.
         {{ #if (#Class.QueryManagedTimestamps this) }}
         /// The database assigns the transaction time to the managed date and time values assigned on update, and the stored values of those
-        /// assigned on creation only are kept.
+        /// assigned on creation only are kept; the statement returns all of them for <see cref="ApplyManagedTimesOnUpdate" />.
         {{ /if }}
         /// </summary>
         protected override string UpdateDataSql => """
@@ -190,7 +192,8 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
             {{ #if (#Class.QueryManagedTimestamps this) }}
                 || jsonb_build_object({{ #each (#Class.QueryManagedTimestamps this) as | property | }}{{ #unless @first }}, {{ /unless }}'{{ #String.LowerCaseFirstLetter property.Name }}', {{ #if (#Property.QueryIsAssignedOnUpdate property) }}{{ #SQL.WriteSchemaName }}.{{ #SQL.WriteTransactionTimeFunctionName }}(){{ else }}{{ #SQL.WriteDataColumnName }} -> '{{ #String.LowerCaseFirstLetter property.Name }}'{{ /if }}{{ /each }})
             {{ /if }}
-            WHERE {{ #SQL.WriteIdentityColumnName }} = @{{ #SQL.WriteIdentityColumnName }} AND {{ #SQL.WriteClassKindColumnName }} = @{{ #SQL.WriteClassKindColumnName }};
+            WHERE {{ #SQL.WriteIdentityColumnName }} = @{{ #SQL.WriteIdentityColumnName }} AND {{ #SQL.WriteClassKindColumnName }} = @{{ #SQL.WriteClassKindColumnName }}{{ #if (#Class.QueryManagedTimestamps this) }}
+            RETURNING {{ #each (#Class.QueryManagedTimestamps this) as | timestamp | }}{{ #unless @first }}, {{ /unless }}({{ #SQL.WriteDataColumnName }} ->> '{{ #String.LowerCaseFirstLetter timestamp.Name }}')::timestamptz{{ /each }}{{ /if }};
             """;
 
         /// <summary>
@@ -200,6 +203,44 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
             DELETE FROM {{ #SQL.WriteSchemaName }}.{{ #Class.WriteSqlRootTableName this }}
             WHERE {{ #SQL.WriteIdentityColumnName }} = @{{ #SQL.WriteIdentityColumnName }} AND {{ #SQL.WriteClassKindColumnName }} = @{{ #SQL.WriteClassKindColumnName }};
             """;
+        {{ #if (#Class.QueryManagedTimestampsAssignedOnCreate this) }}
+
+        /// <summary>
+        /// Applies to a created object the managed date and time values that the database assigned on creation, as returned by
+        /// <see cref="CreateSql" />.
+        /// </summary>
+        /// <param name="dto">
+        /// The object passed in for creation, which receives the assigned values.
+        /// </param>
+        /// <param name="reader">
+        /// The reader positioned on the row that the create statement returned.
+        /// </param>
+        protected override void ApplyManagedTimesOnCreate({{ #Class.WriteDtoInterfaceIdentifier this }} dto, NpgsqlDataReader reader)
+        {
+            {{ #each (#Class.QueryManagedTimestampsAssignedOnCreate this) as | property | }}
+            dto.{{ #Property.WritePropertyName property }} = reader.GetFieldValue<DateTime>({{ @index }});
+            {{ /each }}
+        }
+        {{ /if }}
+        {{ #if (#Class.QueryManagedTimestamps this) }}
+
+        /// <summary>
+        /// Applies to an updated object the managed date and time values stored by the update, as returned by <see cref="UpdateDataSql" />: the
+        /// transaction time of those assigned on update and the kept value of those assigned on creation only.
+        /// </summary>
+        /// <param name="dto">
+        /// The object passed in for update, which receives the stored values.
+        /// </param>
+        /// <param name="reader">
+        /// The reader positioned on the row that the update statement returned.
+        /// </param>
+        protected override void ApplyManagedTimesOnUpdate({{ #Class.WriteDtoInterfaceIdentifier this }} dto, NpgsqlDataReader reader)
+        {
+            {{ #each (#Class.QueryManagedTimestamps this) as | property | }}
+            dto.{{ #Property.WritePropertyName property }} = reader.GetFieldValue<DateTime>({{ @index }});
+            {{ /each }}
+        }
+        {{ /if }}
         {{ #if (#Class.QueryManagedReferencesAssignedOnCreate this) }}
 
         /// <summary>
