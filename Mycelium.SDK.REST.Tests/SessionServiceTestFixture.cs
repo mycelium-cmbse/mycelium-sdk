@@ -111,7 +111,7 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [Test]
-        public async Task VerifyThatAServerThatFailsOnAnyPageReturnsAnErrorWithItsExceptionAndLeavesNoConnection([ValueSource(nameof(Failures))] string failure, [Values(1, 2)] int failingPage)
+        public async Task VerifyThatAFailedPageReturnsAnErrorAndLeavesNoConnection([ValueSource(nameof(Failures))] string failure, [Values(1, 2)] int failingPage)
         {
             if (failingPage == 1)
             {
