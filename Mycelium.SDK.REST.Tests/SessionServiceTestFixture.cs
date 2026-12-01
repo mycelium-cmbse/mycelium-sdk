@@ -20,7 +20,6 @@ namespace Mycelium.SDK.REST.Tests
     using ErrorOr;
 
     using Microsoft.Extensions.Logging;
-    using Microsoft.Extensions.Options;
 
     using Moq;
 
@@ -57,8 +56,6 @@ namespace Mycelium.SDK.REST.Tests
 
         private Mock<ILogger<SessionService>> logger;
 
-        private SessionServiceOptions options;
-
         private Session session;
 
         private SessionService service;
@@ -70,9 +67,8 @@ namespace Mycelium.SDK.REST.Tests
             this.httpClientFactory = new Mock<IHttpClientFactory>();
             this.httpClientFactory.Setup(factory => factory.CreateClient(It.IsAny<string>())).Returns(() => this.server.ToHttpClient());
             this.logger = new Mock<ILogger<SessionService>>();
-            this.options = new SessionServiceOptions();
             this.session = new Session(this.httpClientFactory.Object, new DeSerializer(), new Serializer(), new Assembler());
-            this.service = new SessionService(this.session, Options.Create(this.options), this.logger.Object);
+            this.service = new SessionService(this.session, this.logger.Object);
         }
 
         [TearDown]
@@ -138,17 +134,15 @@ namespace Mycelium.SDK.REST.Tests
             }
         }
 
-        [TestCase(true, 2)]
-        [TestCase(false, 3)]
-        public async Task VerifyThatPagesThatRepeatOrPassTheConfiguredLimitAreRefused(bool repeats, int expectedRequests)
+        [Test]
+        public async Task VerifyThatPagesThatRepeatAreRefused()
         {
-            this.options.MaximumPageCount = 3;
             var requests = 0;
             this.server.When(HttpMethod.Get, ProjectsUri).Respond(_ =>
             {
                 requests++;
                 var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Projects(FirstProjectId, ProjectNames[0]), System.Text.Encoding.UTF8, JsonMediaType) };
-                response.Headers.Add("Link", $"<{ProjectsUri}?page%5Bafter%5D={(repeats ? "same" : $"page-{requests}")}>; rel=\"next\"");
+                response.Headers.Add("Link", $"<{ProjectsUri}?page%5Bafter%5D=same>; rel=\"next\"");
                 return response;
             });
 
@@ -157,7 +151,7 @@ namespace Mycelium.SDK.REST.Tests
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(opened.FirstError.Code, Is.EqualTo(SessionErrors.UnavailableCode));
-                Assert.That(requests, Is.EqualTo(expectedRequests));
+                Assert.That(requests, Is.EqualTo(2));
             }
         }
 
@@ -186,11 +180,8 @@ namespace Mycelium.SDK.REST.Tests
         {
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(() => new SessionService(null, Options.Create(this.options), this.logger.Object), Throws.ArgumentNullException);
-                Assert.That(() => new SessionService(this.session, null, this.logger.Object), Throws.ArgumentNullException);
-                Assert.That(() => new SessionService(this.session, Options.Create(this.options), null), Throws.ArgumentNullException);
-                Assert.That(() => new SessionService(this.session, Options.Create(new SessionServiceOptions { MaximumPageCount = 0 }), this.logger.Object), Throws.TypeOf<ArgumentOutOfRangeException>());
-                Assert.That(() => new SessionService(this.session, Options.Create(new SessionServiceOptions { RequestTimeout = TimeSpan.Zero }), this.logger.Object), Throws.TypeOf<ArgumentOutOfRangeException>());
+                Assert.That(() => new SessionService(null, this.logger.Object), Throws.ArgumentNullException);
+                Assert.That(() => new SessionService(this.session, null), Throws.ArgumentNullException);
                 Assert.That(() => this.service.OpenAsync(null), Throws.ArgumentNullException);
                 Assert.That(() => this.service.OpenAsync(new Uri("api", UriKind.Relative)), Throws.ArgumentException);
                 Assert.That(() => this.service.ExecuteAsync(null), Throws.ArgumentNullException);
@@ -251,7 +242,7 @@ namespace Mycelium.SDK.REST.Tests
             var beforeOpening = await this.service.ExecuteAsync((_, _) => Task.CompletedTask);
             this.ExpectProjectPages();
             await this.service.OpenAsync(ServerAddress);
-            ISession received = null;
+            ISessionContext received = null;
 
             var succeeded = await this.service.ExecuteAsync((session, _) =>
             {
@@ -272,22 +263,25 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [Test]
-        public async Task VerifyThatEveryPageOfAnotherListIsRead()
+        public async Task VerifyThatEveryPageOfAnotherListIsReadWithTheQueryParametersOfTheCallerWithoutChangingThem()
         {
             var projectId = Guid.Parse(FirstProjectId);
             var branchesUri = $"{ProjectsUri}/{FirstProjectId}/branches";
-            var beforeOpening = await this.service.ReadAllAsync((client, parameters, token) => client.GetBranchesByProjectAsync(projectId, parameters, token));
+            var beforeOpening = await this.service.ReadAllAsync((context, parameters, token) => context.Client.GetBranchesByProjectAsync(projectId, parameters, token));
             this.ExpectProjectPages();
             await this.service.OpenAsync(ServerAddress);
-            this.server.Expect(HttpMethod.Get, branchesUri).WithExactQueryString(string.Empty).Respond(HttpStatusCode.OK, [new KeyValuePair<string, string>("Link", $"<{branchesUri}?page%5Bafter%5D=page-2>; rel=\"next\"")], JsonMediaType, "[]");
-            this.server.Expect(HttpMethod.Get, branchesUri).WithQueryString("page[after]", "page-2").Respond(JsonMediaType, "[]");
+            var queryParameters = new QueryParameters { PageSize = 5 };
+            var nextLink = new KeyValuePair<string, string>("Link", $"<{branchesUri}?page%5Bafter%5D=page-2>; rel=\"next\"");
+            this.server.Expect(HttpMethod.Get, branchesUri).WithExactQueryString("page[size]=5").Respond(HttpStatusCode.OK, [nextLink], JsonMediaType, "[]");
+            this.server.Expect(HttpMethod.Get, branchesUri).WithQueryString("page[size]", "5").WithQueryString("page[after]", "page-2").Respond(JsonMediaType, "[]");
 
-            var branches = await this.service.ReadAllAsync((client, parameters, token) => client.GetBranchesByProjectAsync(projectId, parameters, token));
+            var branches = await this.service.ReadAllAsync((context, parameters, token) => context.Client.GetBranchesByProjectAsync(projectId, parameters, token), queryParameters);
 
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(beforeOpening.FirstError.Code, Is.EqualTo(SessionErrors.NotOpenCode));
                 Assert.That(branches.IsError, Is.False);
+                Assert.That(queryParameters.PageAfter, Is.Null, "The query parameters of the caller must not be changed.");
                 this.server.VerifyNoOutstandingExpectation();
             }
         }

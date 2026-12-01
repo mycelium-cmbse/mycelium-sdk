@@ -57,7 +57,7 @@ namespace Mycelium.SDK.REST
 
         /// <summary>
         /// Creates the error returned when the server cannot be reached, answers too late, sends a page that fails, or sends pages
-        /// that repeat or never end.
+        /// that repeat.
         /// </summary>
         /// <param name="exception">The exception that caused it, or <see langword="null" /> when the server answered but not as the API expects.</param>
         /// <returns>The error.</returns>
