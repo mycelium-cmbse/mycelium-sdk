@@ -65,7 +65,7 @@ namespace Mycelium.SDK.DTO
         /// <summary>
         /// References the <see cref="FunctionalProject" /> the invitee is invited to join.
         /// </summary>
-        public Guid Project { get; set; }
+        public Guid OwningProject { get; set; }
 
         /// <summary>
         /// The <see cref="DateTime" /> at which the invitation was accepted, declined or revoked.

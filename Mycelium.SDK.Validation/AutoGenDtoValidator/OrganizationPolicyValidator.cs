@@ -30,6 +30,7 @@ namespace Mycelium.SDK.Validation
         /// </summary>
         public OrganizationPolicyValidator()
         {
+            this.RuleFor(dto => dto.OwningOrganization).NotEmpty();
         }
     }
 }

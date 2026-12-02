@@ -28,7 +28,7 @@ namespace Mycelium.SDK.DTO
         /// <summary>
         /// References the <see cref="Organization" /> the invitee is invited to join.
         /// </summary>
-        Guid Organization { get; set; }
+        Guid OwningOrganization { get; set; }
 
         /// <summary>
         /// The <see cref="OrganizationMembershipRole" /> granted to the invitee on acceptance.

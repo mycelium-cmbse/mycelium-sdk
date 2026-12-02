@@ -90,6 +90,8 @@ namespace Mycelium.SDK.Serializer.Json
             writer.WriteNumberValue(dto.MinimumRequiredApprovals);
             writer.WritePropertyName("name"u8);
             writer.WriteStringValue(dto.Name);
+            writer.WritePropertyName("owningProject"u8);
+            writer.WriteStringValue(dto.OwningProject);
             writer.WritePropertyName("reviewRequired"u8);
             writer.WriteBooleanValue(dto.ReviewRequired);
             writer.WritePropertyName("updatedBy"u8);

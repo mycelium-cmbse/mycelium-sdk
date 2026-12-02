@@ -67,7 +67,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
             }
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.CreatedBy, options);
             WriteRoundTripDateTime(ref writer, dto.CreatedOn);
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.IsPartOf, options);
+            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.OwningProject, options);
             if (dto.Owns == null)
             {
                 writer.WriteNil();
@@ -134,7 +134,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 }
                 dto.CreatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.CreatedOn = ReadRoundTripDateTime(ref reader, "CreatedOn");
-                dto.IsPartOf = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
+                dto.OwningProject = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 if (reader.TryReadNil())
                 {
                     dto.Owns = null;

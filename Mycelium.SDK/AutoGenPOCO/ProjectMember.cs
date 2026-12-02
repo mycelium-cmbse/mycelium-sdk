@@ -54,7 +54,7 @@ namespace Mycelium.SDK.POCO
         /// <summary>
         /// References the <see cref="FunctionalProject" /> this <see cref="ProjectMember" /> belongs to.
         /// </summary>
-        public IFunctionalProject IsPartOf { get; set; }
+        public IFunctionalProject OwningProject { get; set; }
 
         /// <summary>
         /// References all <see cref="Ownership" /> domains assigned to this <see cref="ProjectMember" />.

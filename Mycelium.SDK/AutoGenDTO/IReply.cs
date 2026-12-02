@@ -23,6 +23,10 @@ namespace Mycelium.SDK.DTO
     [GeneratedCode("Mycelium.SDK", "latest")]
     public partial interface IReply : IMessage
     {
+        /// <summary>
+        /// The owning Comment.
+        /// </summary>
+        Guid OwningComment { get; set; }
     }
 }
 

@@ -66,6 +66,7 @@ namespace Mycelium.SDK.Serializer.Json
             var hasCreatedOn = false;
             var hasDefaultProjectLifecycleOnCreate = false;
             var hasGrantReadOnlyViewForAudit = false;
+            var hasOwningOrganization = false;
             var hasUpdatedBy = false;
             var hasUpdatedOn = false;
 
@@ -158,6 +159,15 @@ namespace Mycelium.SDK.Serializer.Json
                     hasGrantReadOnlyViewForAudit = true;
                     continue;
                 }
+                if (reader.ValueTextEquals("owningOrganization"u8))
+                {
+                    Utf8JsonReaderHelper.ReadNext(ref reader);
+
+                    dto.OwningOrganization = Utf8JsonReaderHelper.ReadGuid(ref reader);
+
+                    hasOwningOrganization = true;
+                    continue;
+                }
                 if (reader.ValueTextEquals("updatedBy"u8))
                 {
                     Utf8JsonReaderHelper.ReadNext(ref reader);
@@ -233,6 +243,14 @@ namespace Mycelium.SDK.Serializer.Json
                 logger.LogDebug(
                     "The {PropertyName} JSON property was not found in {DtoType}: {Id}. The construction default is retained.",
                     "grantReadOnlyViewForAudit",
+                    "OrganizationPolicy",
+                    dto.Id);
+            }
+            if (!hasOwningOrganization)
+            {
+                logger.LogDebug(
+                    "The {PropertyName} JSON property was not found in {DtoType}: {Id}. The construction default is retained.",
+                    "owningOrganization",
                     "OrganizationPolicy",
                     dto.Id);
             }

@@ -48,6 +48,7 @@ namespace Mycelium.SDK.Validation.Tests
                 UpdatedBy = ReferenceId,
                 EngineeringBranchId = ReferenceId,
                 Name = "Main",
+                OwningProject = ReferenceId,
                 MergeAllowedFor = [default]
             };
 
@@ -141,7 +142,7 @@ namespace Mycelium.SDK.Validation.Tests
             var dto = new FunctionalProject
             {
                 Id = ReferenceId,
-                BelongsTo = ReferenceId,
+                OwningOrganization = ReferenceId,
                 CreatedBy = ReferenceId,
                 UpdatedBy = ReferenceId,
                 Policy = ReferenceId,
@@ -243,6 +244,7 @@ namespace Mycelium.SDK.Validation.Tests
                 CreatedBy = ReferenceId,
                 UpdatedBy = ReferenceId,
                 Content = "Representative comment",
+                OwningReview = ReferenceId,
                 TargetElementId = ReferenceId
             };
         }
@@ -254,7 +256,7 @@ namespace Mycelium.SDK.Validation.Tests
                 Id = ReferenceId,
                 CreatedBy = ReferenceId,
                 UpdatedBy = ReferenceId,
-                IsPartOf = ReferenceId,
+                OwningProject = ReferenceId,
                 User = ReferenceId
             };
         }

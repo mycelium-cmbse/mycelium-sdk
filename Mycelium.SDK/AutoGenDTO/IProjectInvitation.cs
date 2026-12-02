@@ -33,7 +33,7 @@ namespace Mycelium.SDK.DTO
         /// <summary>
         /// References the <see cref="FunctionalProject" /> the invitee is invited to join.
         /// </summary>
-        Guid Project { get; set; }
+        Guid OwningProject { get; set; }
 
         /// <summary>
         /// The <see cref="ProjectMemberRole" /> granted to the invitee on acceptance.

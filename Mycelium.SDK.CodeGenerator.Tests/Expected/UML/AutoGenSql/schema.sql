@@ -8,8 +8,8 @@
 -- ------------------------------------------------------------------------------------------------
 -- THIS IS AN AUTOMATICALLY GENERATED FILE. ANY MANUAL CHANGES WILL BE OVERWRITTEN!
 -- Fabric #33: initial PostgreSQL 18 schema; the consumer owns the transaction.
--- Mycelium.Model.Fabric 0.4.1
--- Mycelium.Model.CommonPrimitives 0.4.0
+-- Mycelium.Model.Fabric 0.5.0
+-- Mycelium.Model.CommonPrimitives 0.5.0
 
 CREATE SCHEMA IF NOT EXISTS fabric;
 
@@ -28,6 +28,7 @@ WITH (
 
 CREATE TABLE fabric.branch_protection_rule (
     id uuid NOT NULL,
+    owning_project uuid NOT NULL,
     CONSTRAINT branch_protection_rule_pkey PRIMARY KEY (id)
 )
 WITH (
@@ -51,21 +52,8 @@ WITH (
 
 CREATE TABLE fabric.comment (
     id uuid NOT NULL,
+    owning_review uuid NOT NULL,
     CONSTRAINT comment_pkey PRIMARY KEY (id)
-)
-WITH (
-    autovacuum_vacuum_scale_factor = 0.0,
-    autovacuum_vacuum_threshold = 2500,
-    autovacuum_analyze_scale_factor = 0.0,
-    autovacuum_analyze_threshold = 2500
-);
-
-CREATE TABLE fabric.comment_replies (
-    source_id uuid NOT NULL,
-    target_id uuid NOT NULL,
-    position bigint NOT NULL,
-    CONSTRAINT comment_replies_pkey PRIMARY KEY (source_id, position),
-    CONSTRAINT comment_replies_source_id_target_id_key UNIQUE (source_id, target_id)
 )
 WITH (
     autovacuum_vacuum_scale_factor = 0.0,
@@ -76,7 +64,7 @@ WITH (
 
 CREATE TABLE fabric.functional_project (
     id uuid NOT NULL,
-    belongs_to uuid NOT NULL,
+    owning_organization uuid NOT NULL,
     policy uuid NOT NULL,
     CONSTRAINT functional_project_pkey PRIMARY KEY (id)
 )
@@ -87,44 +75,10 @@ WITH (
     autovacuum_analyze_threshold = 2500
 );
 
-CREATE TABLE fabric.functional_project_branch_rules (
-    source_id uuid NOT NULL,
-    target_id uuid NOT NULL,
-    CONSTRAINT functional_project_branch_rules_pkey PRIMARY KEY (source_id, target_id)
-)
-WITH (
-    autovacuum_vacuum_scale_factor = 0.0,
-    autovacuum_vacuum_threshold = 2500,
-    autovacuum_analyze_scale_factor = 0.0,
-    autovacuum_analyze_threshold = 2500
-);
-
-CREATE TABLE fabric.functional_project_defines (
-    source_id uuid NOT NULL,
-    target_id uuid NOT NULL,
-    CONSTRAINT functional_project_defines_pkey PRIMARY KEY (source_id, target_id)
-)
-WITH (
-    autovacuum_vacuum_scale_factor = 0.0,
-    autovacuum_vacuum_threshold = 2500,
-    autovacuum_analyze_scale_factor = 0.0,
-    autovacuum_analyze_threshold = 2500
-);
-
-CREATE TABLE fabric.functional_project_reviews (
-    source_id uuid NOT NULL,
-    target_id uuid NOT NULL,
-    CONSTRAINT functional_project_reviews_pkey PRIMARY KEY (source_id, target_id)
-)
-WITH (
-    autovacuum_vacuum_scale_factor = 0.0,
-    autovacuum_vacuum_threshold = 2500,
-    autovacuum_analyze_scale_factor = 0.0,
-    autovacuum_analyze_threshold = 2500
-);
-
 CREATE TABLE fabric.functional_project_policy (
     id uuid NOT NULL,
+    owning_project uuid NOT NULL,
+    CONSTRAINT functional_project_policy_owning_project_id_key UNIQUE (owning_project, id),
     CONSTRAINT functional_project_policy_pkey PRIMARY KEY (id)
 )
 WITH (
@@ -172,7 +126,7 @@ WITH (
 
 CREATE TABLE fabric.organization_invitation (
     id uuid NOT NULL,
-    organization uuid NOT NULL,
+    owning_organization uuid NOT NULL,
     CONSTRAINT organization_invitation_pkey PRIMARY KEY (id)
 )
 WITH (
@@ -184,7 +138,7 @@ WITH (
 
 CREATE TABLE fabric.organization_member (
     id uuid NOT NULL,
-    organization uuid NOT NULL,
+    owning_organization uuid NOT NULL,
     model_user uuid NOT NULL,
     CONSTRAINT organization_member_pkey PRIMARY KEY (id)
 )
@@ -197,6 +151,8 @@ WITH (
 
 CREATE TABLE fabric.organization_policy (
     id uuid NOT NULL,
+    owning_organization uuid NOT NULL,
+    CONSTRAINT organization_policy_owning_organization_id_key UNIQUE (owning_organization, id),
     CONSTRAINT organization_policy_pkey PRIMARY KEY (id)
 )
 WITH (
@@ -208,6 +164,7 @@ WITH (
 
 CREATE TABLE fabric.ownership (
     id uuid NOT NULL,
+    owning_project uuid NOT NULL,
     CONSTRAINT ownership_pkey PRIMARY KEY (id)
 )
 WITH (
@@ -219,7 +176,7 @@ WITH (
 
 CREATE TABLE fabric.project_invitation (
     id uuid NOT NULL,
-    project uuid NOT NULL,
+    owning_project uuid NOT NULL,
     CONSTRAINT project_invitation_pkey PRIMARY KEY (id)
 )
 WITH (
@@ -244,7 +201,7 @@ WITH (
 CREATE TABLE fabric.project_member (
     id uuid NOT NULL,
     active_ownership uuid,
-    is_part_of uuid NOT NULL,
+    owning_project uuid NOT NULL,
     model_user uuid NOT NULL,
     CONSTRAINT project_member_pkey PRIMARY KEY (id)
 )
@@ -269,6 +226,7 @@ WITH (
 
 CREATE TABLE fabric.reply (
     id uuid NOT NULL,
+    owning_comment uuid NOT NULL,
     CONSTRAINT reply_pkey PRIMARY KEY (id)
 )
 WITH (
@@ -280,21 +238,8 @@ WITH (
 
 CREATE TABLE fabric.review (
     id uuid NOT NULL,
+    owning_project uuid NOT NULL,
     CONSTRAINT review_pkey PRIMARY KEY (id)
-)
-WITH (
-    autovacuum_vacuum_scale_factor = 0.0,
-    autovacuum_vacuum_threshold = 2500,
-    autovacuum_analyze_scale_factor = 0.0,
-    autovacuum_analyze_threshold = 2500
-);
-
-CREATE TABLE fabric.review_comments (
-    source_id uuid NOT NULL,
-    target_id uuid NOT NULL,
-    position bigint NOT NULL,
-    CONSTRAINT review_comments_pkey PRIMARY KEY (source_id, position),
-    CONSTRAINT review_comments_source_id_target_id_key UNIQUE (source_id, target_id)
 )
 WITH (
     autovacuum_vacuum_scale_factor = 0.0,
@@ -367,6 +312,12 @@ ALTER TABLE fabric.branch_protection_rule
     ADD CONSTRAINT branch_protection_rule_id_fkey FOREIGN KEY (id) REFERENCES fabric.auditable_thing (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
+ALTER TABLE fabric.branch_protection_rule
+    ADD CONSTRAINT branch_protection_rule_owning_project_fkey FOREIGN KEY (owning_project) REFERENCES fabric.functional_project (id)
+    ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
+
+CREATE INDEX branch_protection_rule_owning_project_idx ON fabric.branch_protection_rule (owning_project);
+
 ALTER TABLE fabric.branch_protection_rule_default_reviewers
     ADD CONSTRAINT branch_protection_rule_default_reviewers_source_id_fkey FOREIGN KEY (source_id) REFERENCES fabric.branch_protection_rule (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
@@ -381,66 +332,28 @@ ALTER TABLE fabric.comment
     ADD CONSTRAINT comment_id_fkey FOREIGN KEY (id) REFERENCES fabric.message (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE fabric.comment_replies
-    ADD CONSTRAINT comment_replies_source_id_fkey FOREIGN KEY (source_id) REFERENCES fabric.comment (id)
+ALTER TABLE fabric.comment
+    ADD CONSTRAINT comment_owning_review_fkey FOREIGN KEY (owning_review) REFERENCES fabric.review (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE fabric.comment_replies
-    ADD CONSTRAINT comment_replies_target_id_fkey FOREIGN KEY (target_id) REFERENCES fabric.reply (id)
-    ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
-
-ALTER TABLE fabric.comment_replies
-    ADD CONSTRAINT comment_replies_target_id_key UNIQUE (target_id) DEFERRABLE INITIALLY DEFERRED;
+CREATE INDEX comment_owning_review_idx ON fabric.comment (owning_review);
 
 ALTER TABLE fabric.functional_project
     ADD CONSTRAINT functional_project_id_fkey FOREIGN KEY (id) REFERENCES fabric.auditable_thing (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
 ALTER TABLE fabric.functional_project
-    ADD CONSTRAINT functional_project_belongs_to_fkey FOREIGN KEY (belongs_to) REFERENCES fabric.organization (id)
+    ADD CONSTRAINT functional_project_owning_organization_fkey FOREIGN KEY (owning_organization) REFERENCES fabric.organization (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-CREATE INDEX functional_project_belongs_to_idx ON fabric.functional_project (belongs_to);
+CREATE INDEX functional_project_owning_organization_idx ON fabric.functional_project (owning_organization);
 
 ALTER TABLE fabric.functional_project
-    ADD CONSTRAINT functional_project_policy_fkey FOREIGN KEY (policy) REFERENCES fabric.functional_project_policy (id)
-    ON DELETE NO ACTION DEFERRABLE INITIALLY IMMEDIATE;
+    ADD CONSTRAINT functional_project_id_policy_fkey FOREIGN KEY (id, policy) REFERENCES fabric.functional_project_policy (owning_project, id)
+    ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE fabric.functional_project
     ADD CONSTRAINT functional_project_policy_key UNIQUE (policy) DEFERRABLE INITIALLY DEFERRED;
-
-ALTER TABLE fabric.functional_project_branch_rules
-    ADD CONSTRAINT functional_project_branch_rules_source_id_fkey FOREIGN KEY (source_id) REFERENCES fabric.functional_project (id)
-    ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
-
-ALTER TABLE fabric.functional_project_branch_rules
-    ADD CONSTRAINT functional_project_branch_rules_target_id_fkey FOREIGN KEY (target_id) REFERENCES fabric.branch_protection_rule (id)
-    ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
-
-ALTER TABLE fabric.functional_project_branch_rules
-    ADD CONSTRAINT functional_project_branch_rules_target_id_key UNIQUE (target_id) DEFERRABLE INITIALLY DEFERRED;
-
-ALTER TABLE fabric.functional_project_defines
-    ADD CONSTRAINT functional_project_defines_source_id_fkey FOREIGN KEY (source_id) REFERENCES fabric.functional_project (id)
-    ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
-
-ALTER TABLE fabric.functional_project_defines
-    ADD CONSTRAINT functional_project_defines_target_id_fkey FOREIGN KEY (target_id) REFERENCES fabric.ownership (id)
-    ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
-
-ALTER TABLE fabric.functional_project_defines
-    ADD CONSTRAINT functional_project_defines_target_id_key UNIQUE (target_id) DEFERRABLE INITIALLY DEFERRED;
-
-ALTER TABLE fabric.functional_project_reviews
-    ADD CONSTRAINT functional_project_reviews_source_id_fkey FOREIGN KEY (source_id) REFERENCES fabric.functional_project (id)
-    ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
-
-ALTER TABLE fabric.functional_project_reviews
-    ADD CONSTRAINT functional_project_reviews_target_id_fkey FOREIGN KEY (target_id) REFERENCES fabric.review (id)
-    ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
-
-ALTER TABLE fabric.functional_project_reviews
-    ADD CONSTRAINT functional_project_reviews_target_id_key UNIQUE (target_id) DEFERRABLE INITIALLY DEFERRED;
 
 CREATE INDEX thing_functional_project_name_idx ON fabric.thing ((data ->> 'name'))
     WHERE class_kind IN ('FunctionalProject');
@@ -448,6 +361,13 @@ CREATE INDEX thing_functional_project_name_idx ON fabric.thing ((data ->> 'name'
 ALTER TABLE fabric.functional_project_policy
     ADD CONSTRAINT functional_project_policy_id_fkey FOREIGN KEY (id) REFERENCES fabric.auditable_thing (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE fabric.functional_project_policy
+    ADD CONSTRAINT functional_project_policy_owning_project_fkey FOREIGN KEY (owning_project) REFERENCES fabric.functional_project (id)
+    ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE fabric.functional_project_policy
+    ADD CONSTRAINT functional_project_policy_owning_project_key UNIQUE (owning_project) DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE fabric.invitation
     ADD CONSTRAINT invitation_id_fkey FOREIGN KEY (id) REFERENCES fabric.auditable_thing (id)
@@ -474,8 +394,8 @@ ALTER TABLE fabric.organization
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
 ALTER TABLE fabric.organization
-    ADD CONSTRAINT organization_policy_fkey FOREIGN KEY (policy) REFERENCES fabric.organization_policy (id)
-    ON DELETE NO ACTION DEFERRABLE INITIALLY IMMEDIATE;
+    ADD CONSTRAINT organization_id_policy_fkey FOREIGN KEY (id, policy) REFERENCES fabric.organization_policy (owning_organization, id)
+    ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE fabric.organization
     ADD CONSTRAINT organization_policy_key UNIQUE (policy) DEFERRABLE INITIALLY DEFERRED;
@@ -489,20 +409,20 @@ ALTER TABLE fabric.organization_invitation
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
 ALTER TABLE fabric.organization_invitation
-    ADD CONSTRAINT organization_invitation_organization_fkey FOREIGN KEY (organization) REFERENCES fabric.organization (id)
+    ADD CONSTRAINT organization_invitation_owning_organization_fkey FOREIGN KEY (owning_organization) REFERENCES fabric.organization (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-CREATE INDEX organization_invitation_organization_idx ON fabric.organization_invitation (organization);
+CREATE INDEX organization_invitation_owning_organization_idx ON fabric.organization_invitation (owning_organization);
 
 ALTER TABLE fabric.organization_member
     ADD CONSTRAINT organization_member_id_fkey FOREIGN KEY (id) REFERENCES fabric.auditable_thing (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
 ALTER TABLE fabric.organization_member
-    ADD CONSTRAINT organization_member_organization_fkey FOREIGN KEY (organization) REFERENCES fabric.organization (id)
-    ON DELETE NO ACTION DEFERRABLE INITIALLY IMMEDIATE;
+    ADD CONSTRAINT organization_member_owning_organization_fkey FOREIGN KEY (owning_organization) REFERENCES fabric.organization (id)
+    ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-CREATE INDEX organization_member_organization_idx ON fabric.organization_member (organization);
+CREATE INDEX organization_member_owning_organization_idx ON fabric.organization_member (owning_organization);
 
 ALTER TABLE fabric.organization_member
     ADD CONSTRAINT organization_member_model_user_fkey FOREIGN KEY (model_user) REFERENCES fabric.model_user (id)
@@ -514,19 +434,32 @@ ALTER TABLE fabric.organization_policy
     ADD CONSTRAINT organization_policy_id_fkey FOREIGN KEY (id) REFERENCES fabric.auditable_thing (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
+ALTER TABLE fabric.organization_policy
+    ADD CONSTRAINT organization_policy_owning_organization_fkey FOREIGN KEY (owning_organization) REFERENCES fabric.organization (id)
+    ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE fabric.organization_policy
+    ADD CONSTRAINT organization_policy_owning_organization_key UNIQUE (owning_organization) DEFERRABLE INITIALLY DEFERRED;
+
 ALTER TABLE fabric.ownership
     ADD CONSTRAINT ownership_id_fkey FOREIGN KEY (id) REFERENCES fabric.auditable_thing (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE fabric.ownership
+    ADD CONSTRAINT ownership_owning_project_fkey FOREIGN KEY (owning_project) REFERENCES fabric.functional_project (id)
+    ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
+
+CREATE INDEX ownership_owning_project_idx ON fabric.ownership (owning_project);
 
 ALTER TABLE fabric.project_invitation
     ADD CONSTRAINT project_invitation_id_fkey FOREIGN KEY (id) REFERENCES fabric.invitation (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
 ALTER TABLE fabric.project_invitation
-    ADD CONSTRAINT project_invitation_project_fkey FOREIGN KEY (project) REFERENCES fabric.functional_project (id)
+    ADD CONSTRAINT project_invitation_owning_project_fkey FOREIGN KEY (owning_project) REFERENCES fabric.functional_project (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-CREATE INDEX project_invitation_project_idx ON fabric.project_invitation (project);
+CREATE INDEX project_invitation_owning_project_idx ON fabric.project_invitation (owning_project);
 
 ALTER TABLE fabric.project_invitation_ownerships
     ADD CONSTRAINT project_invitation_ownerships_source_id_fkey FOREIGN KEY (source_id) REFERENCES fabric.project_invitation (id)
@@ -549,10 +482,10 @@ ALTER TABLE fabric.project_member
 CREATE INDEX project_member_active_ownership_idx ON fabric.project_member (active_ownership);
 
 ALTER TABLE fabric.project_member
-    ADD CONSTRAINT project_member_is_part_of_fkey FOREIGN KEY (is_part_of) REFERENCES fabric.functional_project (id)
+    ADD CONSTRAINT project_member_owning_project_fkey FOREIGN KEY (owning_project) REFERENCES fabric.functional_project (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-CREATE INDEX project_member_is_part_of_idx ON fabric.project_member (is_part_of);
+CREATE INDEX project_member_owning_project_idx ON fabric.project_member (owning_project);
 
 ALTER TABLE fabric.project_member
     ADD CONSTRAINT project_member_model_user_fkey FOREIGN KEY (model_user) REFERENCES fabric.model_user (id)
@@ -574,20 +507,21 @@ ALTER TABLE fabric.reply
     ADD CONSTRAINT reply_id_fkey FOREIGN KEY (id) REFERENCES fabric.message (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
+ALTER TABLE fabric.reply
+    ADD CONSTRAINT reply_owning_comment_fkey FOREIGN KEY (owning_comment) REFERENCES fabric.comment (id)
+    ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
+
+CREATE INDEX reply_owning_comment_idx ON fabric.reply (owning_comment);
+
 ALTER TABLE fabric.review
     ADD CONSTRAINT review_id_fkey FOREIGN KEY (id) REFERENCES fabric.auditable_thing (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE fabric.review_comments
-    ADD CONSTRAINT review_comments_source_id_fkey FOREIGN KEY (source_id) REFERENCES fabric.review (id)
+ALTER TABLE fabric.review
+    ADD CONSTRAINT review_owning_project_fkey FOREIGN KEY (owning_project) REFERENCES fabric.functional_project (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE fabric.review_comments
-    ADD CONSTRAINT review_comments_target_id_fkey FOREIGN KEY (target_id) REFERENCES fabric.comment (id)
-    ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
-
-ALTER TABLE fabric.review_comments
-    ADD CONSTRAINT review_comments_target_id_key UNIQUE (target_id) DEFERRABLE INITIALLY DEFERRED;
+CREATE INDEX review_owning_project_idx ON fabric.review (owning_project);
 
 ALTER TABLE fabric.review_reviewers
     ADD CONSTRAINT review_reviewers_source_id_fkey FOREIGN KEY (source_id) REFERENCES fabric.review (id)
@@ -673,49 +607,53 @@ LANGUAGE sql
 AS $mycelium$
     SELECT NULL::uuid WHERE false
     UNION ALL
-    SELECT relationship.source_id
-    FROM fabric.comment_replies AS relationship
-    WHERE relationship.target_id = p_part AND relationship.source_id IS NOT NULL
+    SELECT relationship.owning_project
+    FROM fabric.branch_protection_rule AS relationship
+    WHERE relationship.id = p_part AND relationship.owning_project IS NOT NULL
     UNION ALL
-    SELECT relationship.belongs_to
+    SELECT relationship.owning_review
+    FROM fabric.comment AS relationship
+    WHERE relationship.id = p_part AND relationship.owning_review IS NOT NULL
+    UNION ALL
+    SELECT relationship.owning_organization
     FROM fabric.functional_project AS relationship
-    WHERE relationship.id = p_part AND relationship.belongs_to IS NOT NULL
+    WHERE relationship.id = p_part AND relationship.owning_organization IS NOT NULL
     UNION ALL
-    SELECT relationship.source_id
-    FROM fabric.functional_project_branch_rules AS relationship
-    WHERE relationship.target_id = p_part AND relationship.source_id IS NOT NULL
+    SELECT relationship.owning_project
+    FROM fabric.functional_project_policy AS relationship
+    WHERE relationship.id = p_part AND relationship.owning_project IS NOT NULL
     UNION ALL
-    SELECT relationship.source_id
-    FROM fabric.functional_project_defines AS relationship
-    WHERE relationship.target_id = p_part AND relationship.source_id IS NOT NULL
-    UNION ALL
-    SELECT relationship.id
-    FROM fabric.functional_project AS relationship
-    WHERE relationship.policy = p_part AND relationship.id IS NOT NULL
-    UNION ALL
-    SELECT relationship.source_id
-    FROM fabric.functional_project_reviews AS relationship
-    WHERE relationship.target_id = p_part AND relationship.source_id IS NOT NULL
-    UNION ALL
-    SELECT relationship.id
-    FROM fabric.organization AS relationship
-    WHERE relationship.policy = p_part AND relationship.id IS NOT NULL
-    UNION ALL
-    SELECT relationship.organization
+    SELECT relationship.owning_organization
     FROM fabric.organization_invitation AS relationship
-    WHERE relationship.id = p_part AND relationship.organization IS NOT NULL
+    WHERE relationship.id = p_part AND relationship.owning_organization IS NOT NULL
     UNION ALL
-    SELECT relationship.project
+    SELECT relationship.owning_organization
+    FROM fabric.organization_member AS relationship
+    WHERE relationship.id = p_part AND relationship.owning_organization IS NOT NULL
+    UNION ALL
+    SELECT relationship.owning_organization
+    FROM fabric.organization_policy AS relationship
+    WHERE relationship.id = p_part AND relationship.owning_organization IS NOT NULL
+    UNION ALL
+    SELECT relationship.owning_project
+    FROM fabric.ownership AS relationship
+    WHERE relationship.id = p_part AND relationship.owning_project IS NOT NULL
+    UNION ALL
+    SELECT relationship.owning_project
     FROM fabric.project_invitation AS relationship
-    WHERE relationship.id = p_part AND relationship.project IS NOT NULL
+    WHERE relationship.id = p_part AND relationship.owning_project IS NOT NULL
     UNION ALL
-    SELECT relationship.is_part_of
+    SELECT relationship.owning_project
     FROM fabric.project_member AS relationship
-    WHERE relationship.id = p_part AND relationship.is_part_of IS NOT NULL
+    WHERE relationship.id = p_part AND relationship.owning_project IS NOT NULL
     UNION ALL
-    SELECT relationship.source_id
-    FROM fabric.review_comments AS relationship
-    WHERE relationship.target_id = p_part AND relationship.source_id IS NOT NULL
+    SELECT relationship.owning_comment
+    FROM fabric.reply AS relationship
+    WHERE relationship.id = p_part AND relationship.owning_comment IS NOT NULL
+    UNION ALL
+    SELECT relationship.owning_project
+    FROM fabric.review AS relationship
+    WHERE relationship.id = p_part AND relationship.owning_project IS NOT NULL
 $mycelium$;
 
 -- Capture detached identities immediately; delete them only after reparenting
@@ -844,104 +782,113 @@ BEGIN
 END;
 $mycelium$;
 
-CREATE TRIGGER t10_track_ownership
-    AFTER INSERT OR UPDATE OR DELETE ON fabric.comment_replies
-    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('target_id', 'source_id');
+CREATE TRIGGER t10_track_ownership_owning_project
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.branch_protection_rule
+    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'owning_project');
 
-CREATE CONSTRAINT TRIGGER t80_validate_ownership
-    AFTER INSERT OR UPDATE OR DELETE ON fabric.comment_replies
+CREATE CONSTRAINT TRIGGER t80_validate_ownership_owning_project
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.branch_protection_rule
     DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('target_id', 'source_id');
+    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'owning_project');
 
-CREATE TRIGGER t10_track_ownership_belongs_to
+CREATE TRIGGER t10_track_ownership_owning_review
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.comment
+    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'owning_review');
+
+CREATE CONSTRAINT TRIGGER t80_validate_ownership_owning_review
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.comment
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'owning_review');
+
+CREATE TRIGGER t10_track_ownership_owning_organization
     AFTER INSERT OR UPDATE OR DELETE ON fabric.functional_project
-    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'belongs_to');
+    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'owning_organization');
 
-CREATE CONSTRAINT TRIGGER t80_validate_ownership_belongs_to
-    AFTER INSERT OR UPDATE OR DELETE ON fabric.functional_project
-    DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'belongs_to');
-
-CREATE TRIGGER t10_track_ownership
-    AFTER INSERT OR UPDATE OR DELETE ON fabric.functional_project_branch_rules
-    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('target_id', 'source_id');
-
-CREATE CONSTRAINT TRIGGER t80_validate_ownership
-    AFTER INSERT OR UPDATE OR DELETE ON fabric.functional_project_branch_rules
-    DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('target_id', 'source_id');
-
-CREATE TRIGGER t10_track_ownership
-    AFTER INSERT OR UPDATE OR DELETE ON fabric.functional_project_defines
-    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('target_id', 'source_id');
-
-CREATE CONSTRAINT TRIGGER t80_validate_ownership
-    AFTER INSERT OR UPDATE OR DELETE ON fabric.functional_project_defines
-    DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('target_id', 'source_id');
-
-CREATE TRIGGER t10_track_ownership_policy
-    AFTER INSERT OR UPDATE OR DELETE ON fabric.functional_project
-    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('policy', 'id');
-
-CREATE CONSTRAINT TRIGGER t80_validate_ownership_policy
+CREATE CONSTRAINT TRIGGER t80_validate_ownership_owning_organization
     AFTER INSERT OR UPDATE OR DELETE ON fabric.functional_project
     DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('policy', 'id');
+    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'owning_organization');
 
-CREATE TRIGGER t10_track_ownership
-    AFTER INSERT OR UPDATE OR DELETE ON fabric.functional_project_reviews
-    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('target_id', 'source_id');
+CREATE TRIGGER t10_track_ownership_owning_project
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.functional_project_policy
+    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'owning_project');
 
-CREATE CONSTRAINT TRIGGER t80_validate_ownership
-    AFTER INSERT OR UPDATE OR DELETE ON fabric.functional_project_reviews
+CREATE CONSTRAINT TRIGGER t80_validate_ownership_owning_project
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.functional_project_policy
     DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('target_id', 'source_id');
+    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'owning_project');
 
-CREATE TRIGGER t10_track_ownership_policy
-    AFTER INSERT OR UPDATE OR DELETE ON fabric.organization
-    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('policy', 'id');
-
-CREATE CONSTRAINT TRIGGER t80_validate_ownership_policy
-    AFTER INSERT OR UPDATE OR DELETE ON fabric.organization
-    DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('policy', 'id');
-
-CREATE TRIGGER t10_track_ownership_organization
+CREATE TRIGGER t10_track_ownership_owning_organization
     AFTER INSERT OR UPDATE OR DELETE ON fabric.organization_invitation
-    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'organization');
+    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'owning_organization');
 
-CREATE CONSTRAINT TRIGGER t80_validate_ownership_organization
+CREATE CONSTRAINT TRIGGER t80_validate_ownership_owning_organization
     AFTER INSERT OR UPDATE OR DELETE ON fabric.organization_invitation
     DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'organization');
+    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'owning_organization');
 
-CREATE TRIGGER t10_track_ownership_project
+CREATE TRIGGER t10_track_ownership_owning_organization
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.organization_member
+    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'owning_organization');
+
+CREATE CONSTRAINT TRIGGER t80_validate_ownership_owning_organization
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.organization_member
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'owning_organization');
+
+CREATE TRIGGER t10_track_ownership_owning_organization
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.organization_policy
+    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'owning_organization');
+
+CREATE CONSTRAINT TRIGGER t80_validate_ownership_owning_organization
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.organization_policy
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'owning_organization');
+
+CREATE TRIGGER t10_track_ownership_owning_project
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.ownership
+    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'owning_project');
+
+CREATE CONSTRAINT TRIGGER t80_validate_ownership_owning_project
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.ownership
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'owning_project');
+
+CREATE TRIGGER t10_track_ownership_owning_project
     AFTER INSERT OR UPDATE OR DELETE ON fabric.project_invitation
-    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'project');
+    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'owning_project');
 
-CREATE CONSTRAINT TRIGGER t80_validate_ownership_project
+CREATE CONSTRAINT TRIGGER t80_validate_ownership_owning_project
     AFTER INSERT OR UPDATE OR DELETE ON fabric.project_invitation
     DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'project');
+    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'owning_project');
 
-CREATE TRIGGER t10_track_ownership_is_part_of
+CREATE TRIGGER t10_track_ownership_owning_project
     AFTER INSERT OR UPDATE OR DELETE ON fabric.project_member
-    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'is_part_of');
+    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'owning_project');
 
-CREATE CONSTRAINT TRIGGER t80_validate_ownership_is_part_of
+CREATE CONSTRAINT TRIGGER t80_validate_ownership_owning_project
     AFTER INSERT OR UPDATE OR DELETE ON fabric.project_member
     DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'is_part_of');
+    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'owning_project');
 
-CREATE TRIGGER t10_track_ownership
-    AFTER INSERT OR UPDATE OR DELETE ON fabric.review_comments
-    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('target_id', 'source_id');
+CREATE TRIGGER t10_track_ownership_owning_comment
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.reply
+    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'owning_comment');
 
-CREATE CONSTRAINT TRIGGER t80_validate_ownership
-    AFTER INSERT OR UPDATE OR DELETE ON fabric.review_comments
+CREATE CONSTRAINT TRIGGER t80_validate_ownership_owning_comment
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.reply
     DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('target_id', 'source_id');
+    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'owning_comment');
+
+CREATE TRIGGER t10_track_ownership_owning_project
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.review
+    FOR EACH ROW EXECUTE FUNCTION fabric.track_ownership('id', 'owning_project');
+
+CREATE CONSTRAINT TRIGGER t80_validate_ownership_owning_project
+    AFTER INSERT OR UPDATE OR DELETE ON fabric.review
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION fabric.validate_ownership('id', 'owning_project');
 
 CREATE FUNCTION fabric.validate_object(p_id uuid)
 RETURNS void
@@ -1043,10 +990,18 @@ BEGIN
         RAISE EXCEPTION 'Inheritance rows do not match type % for %', kind, p_id USING ERRCODE = '23514';
     END IF;
 
-    IF (kind IN ('Reply')) IS TRUE
+    IF (kind IN ('BranchProtectionRule')) IS TRUE
         AND NOT EXISTS (
-            SELECT 1 FROM fabric.comment_replies AS relationship
-            WHERE relationship.target_id = p_id AND relationship.source_id IS NOT NULL
+            SELECT 1 FROM fabric.branch_protection_rule AS relationship
+            WHERE relationship.id = p_id AND relationship.owning_project IS NOT NULL
+        ) THEN
+        RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
+    END IF;
+
+    IF (kind IN ('Comment')) IS TRUE
+        AND NOT EXISTS (
+            SELECT 1 FROM fabric.comment AS relationship
+            WHERE relationship.id = p_id AND relationship.owning_review IS NOT NULL
         ) THEN
         RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
     END IF;
@@ -1054,47 +1009,15 @@ BEGIN
     IF (kind IN ('FunctionalProject')) IS TRUE
         AND NOT EXISTS (
             SELECT 1 FROM fabric.functional_project AS relationship
-            WHERE relationship.id = p_id AND relationship.belongs_to IS NOT NULL
-        ) THEN
-        RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
-    END IF;
-
-    IF (kind IN ('BranchProtectionRule')) IS TRUE
-        AND NOT EXISTS (
-            SELECT 1 FROM fabric.functional_project_branch_rules AS relationship
-            WHERE relationship.target_id = p_id AND relationship.source_id IS NOT NULL
-        ) THEN
-        RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
-    END IF;
-
-    IF (kind IN ('Ownership')) IS TRUE
-        AND NOT EXISTS (
-            SELECT 1 FROM fabric.functional_project_defines AS relationship
-            WHERE relationship.target_id = p_id AND relationship.source_id IS NOT NULL
+            WHERE relationship.id = p_id AND relationship.owning_organization IS NOT NULL
         ) THEN
         RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
     END IF;
 
     IF (kind IN ('FunctionalProjectPolicy')) IS TRUE
         AND NOT EXISTS (
-            SELECT 1 FROM fabric.functional_project AS relationship
-            WHERE relationship.policy = p_id AND relationship.id IS NOT NULL
-        ) THEN
-        RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
-    END IF;
-
-    IF (kind IN ('Review')) IS TRUE
-        AND NOT EXISTS (
-            SELECT 1 FROM fabric.functional_project_reviews AS relationship
-            WHERE relationship.target_id = p_id AND relationship.source_id IS NOT NULL
-        ) THEN
-        RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
-    END IF;
-
-    IF (kind IN ('OrganizationPolicy')) IS TRUE
-        AND NOT EXISTS (
-            SELECT 1 FROM fabric.organization AS relationship
-            WHERE relationship.policy = p_id AND relationship.id IS NOT NULL
+            SELECT 1 FROM fabric.functional_project_policy AS relationship
+            WHERE relationship.id = p_id AND relationship.owning_project IS NOT NULL
         ) THEN
         RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
     END IF;
@@ -1102,7 +1025,31 @@ BEGIN
     IF (kind IN ('OrganizationInvitation')) IS TRUE
         AND NOT EXISTS (
             SELECT 1 FROM fabric.organization_invitation AS relationship
-            WHERE relationship.id = p_id AND relationship.organization IS NOT NULL
+            WHERE relationship.id = p_id AND relationship.owning_organization IS NOT NULL
+        ) THEN
+        RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
+    END IF;
+
+    IF (kind IN ('OrganizationMember')) IS TRUE
+        AND NOT EXISTS (
+            SELECT 1 FROM fabric.organization_member AS relationship
+            WHERE relationship.id = p_id AND relationship.owning_organization IS NOT NULL
+        ) THEN
+        RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
+    END IF;
+
+    IF (kind IN ('OrganizationPolicy')) IS TRUE
+        AND NOT EXISTS (
+            SELECT 1 FROM fabric.organization_policy AS relationship
+            WHERE relationship.id = p_id AND relationship.owning_organization IS NOT NULL
+        ) THEN
+        RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
+    END IF;
+
+    IF (kind IN ('Ownership')) IS TRUE
+        AND NOT EXISTS (
+            SELECT 1 FROM fabric.ownership AS relationship
+            WHERE relationship.id = p_id AND relationship.owning_project IS NOT NULL
         ) THEN
         RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
     END IF;
@@ -1110,7 +1057,7 @@ BEGIN
     IF (kind IN ('ProjectInvitation')) IS TRUE
         AND NOT EXISTS (
             SELECT 1 FROM fabric.project_invitation AS relationship
-            WHERE relationship.id = p_id AND relationship.project IS NOT NULL
+            WHERE relationship.id = p_id AND relationship.owning_project IS NOT NULL
         ) THEN
         RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
     END IF;
@@ -1118,15 +1065,23 @@ BEGIN
     IF (kind IN ('ProjectMember')) IS TRUE
         AND NOT EXISTS (
             SELECT 1 FROM fabric.project_member AS relationship
-            WHERE relationship.id = p_id AND relationship.is_part_of IS NOT NULL
+            WHERE relationship.id = p_id AND relationship.owning_project IS NOT NULL
         ) THEN
         RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
     END IF;
 
-    IF (kind IN ('Comment')) IS TRUE
+    IF (kind IN ('Reply')) IS TRUE
         AND NOT EXISTS (
-            SELECT 1 FROM fabric.review_comments AS relationship
-            WHERE relationship.target_id = p_id AND relationship.source_id IS NOT NULL
+            SELECT 1 FROM fabric.reply AS relationship
+            WHERE relationship.id = p_id AND relationship.owning_comment IS NOT NULL
+        ) THEN
+        RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
+    END IF;
+
+    IF (kind IN ('Review')) IS TRUE
+        AND NOT EXISTS (
+            SELECT 1 FROM fabric.review AS relationship
+            WHERE relationship.id = p_id AND relationship.owning_project IS NOT NULL
         ) THEN
         RAISE EXCEPTION 'Part % is missing a mandatory composite owner', p_id USING ERRCODE = '23514';
     END IF;

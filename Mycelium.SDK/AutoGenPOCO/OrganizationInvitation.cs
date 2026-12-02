@@ -60,7 +60,7 @@ namespace Mycelium.SDK.POCO
         /// <summary>
         /// References the <see cref="Organization" /> the invitee is invited to join.
         /// </summary>
-        public IOrganization Organization { get; set; }
+        public IOrganization OwningOrganization { get; set; }
 
         /// <summary>
         /// The <see cref="DateTime" /> at which the invitation was accepted, declined or revoked.

@@ -44,6 +44,11 @@ namespace Mycelium.SDK.DTO
         public DateTime CreatedOn { get; set; }
 
         /// <summary>
+        /// The owning Comment.
+        /// </summary>
+        public Guid OwningComment { get; set; }
+
+        /// <summary>
         /// References a quoted <see cref="IMessage" />
         /// </summary>
         public Guid? Quotes { get; set; }

@@ -54,7 +54,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 throw new ArgumentNullException(nameof(dto));
             }
 
-            writer.WriteArrayHeader(11);
+            writer.WriteArrayHeader(12);
 
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Id, options);
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.CreatedBy, options);
@@ -88,6 +88,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
             }
             writer.Write(dto.MinimumRequiredApprovals);
             WriteRequiredString(ref writer, dto.Name, "Name");
+            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.OwningProject, options);
             writer.Write(dto.ReviewRequired);
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.UpdatedBy, options);
             WriteRoundTripDateTime(ref writer, dto.UpdatedOn);
@@ -122,9 +123,9 @@ namespace Mycelium.SDK.Serializer.MessagePack
             {
                 var fieldCount = reader.ReadArrayHeader();
 
-                if (fieldCount != 11)
+                if (fieldCount != 12)
                 {
-                    throw new MessagePackSerializationException($"BranchProtectionRule contains {fieldCount} fields; exactly 11 fields are required.");
+                    throw new MessagePackSerializationException($"BranchProtectionRule contains {fieldCount} fields; exactly 12 fields are required.");
                 }
 
                 var dto = new BranchProtectionRule();
@@ -173,6 +174,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 }
                 dto.MinimumRequiredApprovals = reader.ReadInt32();
                 dto.Name = ReadRequiredString(ref reader, "Name");
+                dto.OwningProject = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.ReviewRequired = reader.ReadBoolean();
                 dto.UpdatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.UpdatedOn = ReadRoundTripDateTime(ref reader, "UpdatedOn");

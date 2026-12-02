@@ -64,7 +64,7 @@ namespace Mycelium.SDK.Serializer.Json
             var hasActiveOwnership = false;
             var hasCreatedBy = false;
             var hasCreatedOn = false;
-            var hasIsPartOf = false;
+            var hasOwningProject = false;
             var hasOwns = false;
             var hasRole = false;
             var hasUpdatedBy = false;
@@ -142,13 +142,13 @@ namespace Mycelium.SDK.Serializer.Json
                     hasCreatedOn = true;
                     continue;
                 }
-                if (reader.ValueTextEquals("isPartOf"u8))
+                if (reader.ValueTextEquals("owningProject"u8))
                 {
                     Utf8JsonReaderHelper.ReadNext(ref reader);
 
-                    dto.IsPartOf = Utf8JsonReaderHelper.ReadGuid(ref reader);
+                    dto.OwningProject = Utf8JsonReaderHelper.ReadGuid(ref reader);
 
-                    hasIsPartOf = true;
+                    hasOwningProject = true;
                     continue;
                 }
                 if (reader.ValueTextEquals("owns"u8))
@@ -260,11 +260,11 @@ namespace Mycelium.SDK.Serializer.Json
                     "ProjectMember",
                     dto.Id);
             }
-            if (!hasIsPartOf)
+            if (!hasOwningProject)
             {
                 logger.LogDebug(
                     "The {PropertyName} JSON property was not found in {DtoType}: {Id}. The construction default is retained.",
-                    "isPartOf",
+                    "owningProject",
                     "ProjectMember",
                     dto.Id);
             }

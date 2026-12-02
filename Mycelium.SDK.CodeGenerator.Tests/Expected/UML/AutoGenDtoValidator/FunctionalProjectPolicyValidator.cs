@@ -30,6 +30,7 @@ namespace Mycelium.SDK.Validation
         /// </summary>
         public FunctionalProjectPolicyValidator()
         {
+            this.RuleFor(dto => dto.OwningProject).NotEmpty();
         }
     }
 }

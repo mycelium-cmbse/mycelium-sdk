@@ -59,7 +59,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Id, options);
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.CreatedBy, options);
             WriteRoundTripDateTime(ref writer, dto.CreatedOn);
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Organization, options);
+            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.OwningOrganization, options);
             OrganizationMembershipRoleMessagePackFormatter.Instance.Serialize(ref writer, dto.Role, options);
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.UpdatedBy, options);
             WriteRoundTripDateTime(ref writer, dto.UpdatedOn);
@@ -105,7 +105,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 dto.Id = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.CreatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.CreatedOn = ReadRoundTripDateTime(ref reader, "CreatedOn");
-                dto.Organization = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
+                dto.OwningOrganization = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.Role = OrganizationMembershipRoleMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.UpdatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.UpdatedOn = ReadRoundTripDateTime(ref reader, "UpdatedOn");

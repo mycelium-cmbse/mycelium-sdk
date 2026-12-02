@@ -37,6 +37,7 @@ namespace Mycelium.SDK.Serializer.Json.Tests
             "mergeAllowedFor",
             "minimumRequiredApprovals",
             "name",
+            "owningProject",
             "reviewRequired",
             "updatedBy",
             "updatedOn",
@@ -55,7 +56,7 @@ namespace Mycelium.SDK.Serializer.Json.Tests
             "activeOwnership",
             "createdBy",
             "createdOn",
-            "isPartOf",
+            "owningProject",
             "owns",
             "role",
             "updatedBy",
@@ -92,7 +93,7 @@ namespace Mycelium.SDK.Serializer.Json.Tests
             var dto = new FunctionalProject
             {
                 Id = id,
-                BelongsTo = Guid.Parse("bbbbbbbb-1111-2222-3333-444444444444"),
+                OwningOrganization = Guid.Parse("bbbbbbbb-1111-2222-3333-444444444444"),
                 CreatedBy = Guid.Parse("cccccccc-1111-2222-3333-444444444444"),
                 CreatedOn = new DateTime(2026, 5, 6, 7, 8, 9, DateTimeKind.Utc),
                 CurrentMode = ProjectMode.Concurrent,
@@ -294,7 +295,7 @@ namespace Mycelium.SDK.Serializer.Json.Tests
                 ActiveOwnership = activeOwnership,
                 CreatedBy = createdBy,
                 CreatedOn = new DateTime(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc),
-                IsPartOf = project,
+                OwningProject = project,
                 Owns =
                 [
                     firstOwnership,
@@ -338,7 +339,7 @@ namespace Mycelium.SDK.Serializer.Json.Tests
 
                 AssertReferenceValue(rootWithReference.GetProperty("createdBy"), createdBy);
 
-                AssertReferenceValue(rootWithReference.GetProperty("isPartOf"), project);
+                AssertReferenceValue(rootWithReference.GetProperty("owningProject"), project);
 
                 AssertReferenceValue(ownerships[0], firstOwnership);
 

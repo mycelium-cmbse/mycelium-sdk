@@ -28,12 +28,12 @@ namespace Mycelium.SDK.Tests.Poco
             {
                 IsPartOfOrganizations =
                 [
-                    new OrganizationMember { Organization = new Organization { Id = outsideOrganizationId } },
-                    new OrganizationMember { Organization = new Organization { Id = owningOrganizationId } }
+                    new OrganizationMember { OwningOrganization = new Organization { Id = outsideOrganizationId } },
+                    new OrganizationMember { OwningOrganization = new Organization { Id = owningOrganizationId } }
                 ]
             };
 
-            var projectMember = new ProjectMember { User = user, IsPartOf = new FunctionalProject { BelongsTo = new Organization { Id = owningOrganizationId } } };
+            var projectMember = new ProjectMember { User = user, OwningProject = new FunctionalProject { OwningOrganization = new Organization { Id = owningOrganizationId } } };
 
             Assert.That(projectMember.IsOutsideCollaborator, Is.False);
         }
@@ -45,12 +45,12 @@ namespace Mycelium.SDK.Tests.Poco
             {
                 IsPartOfOrganizations =
                 [
-                    new OrganizationMember { Organization = new Organization { Id = Guid.Parse("11111111-1111-1111-1111-111111111111") } },
-                    new OrganizationMember { Organization = new Organization { Id = Guid.Parse("22222222-2222-2222-2222-222222222222") } }
+                    new OrganizationMember { OwningOrganization = new Organization { Id = Guid.Parse("11111111-1111-1111-1111-111111111111") } },
+                    new OrganizationMember { OwningOrganization = new Organization { Id = Guid.Parse("22222222-2222-2222-2222-222222222222") } }
                 ]
             };
 
-            var projectMember = new ProjectMember { User = user, IsPartOf = new FunctionalProject { BelongsTo = new Organization { Id = Guid.Parse("33333333-3333-3333-3333-333333333333") } } };
+            var projectMember = new ProjectMember { User = user, OwningProject = new FunctionalProject { OwningOrganization = new Organization { Id = Guid.Parse("33333333-3333-3333-3333-333333333333") } } };
 
             Assert.That(projectMember.IsOutsideCollaborator, Is.True);
         }
@@ -58,7 +58,7 @@ namespace Mycelium.SDK.Tests.Poco
         [Test]
         public void Verify_that_IsOutsideCollaborator_is_true_when_the_user_has_no_organization_memberships()
         {
-            var projectMember = new ProjectMember { User = new User { IsPartOfOrganizations = [] }, IsPartOf = new FunctionalProject { BelongsTo = new Organization { Id = Guid.Parse("11111111-1111-1111-1111-111111111111") } } };
+            var projectMember = new ProjectMember { User = new User { IsPartOfOrganizations = [] }, OwningProject = new FunctionalProject { OwningOrganization = new Organization { Id = Guid.Parse("11111111-1111-1111-1111-111111111111") } } };
 
             Assert.That(projectMember.IsOutsideCollaborator, Is.True);
         }
@@ -81,7 +81,7 @@ namespace Mycelium.SDK.Tests.Poco
 
             if (matchingMembershipFirst)
             {
-                memberships.Add(new OrganizationMember { Organization = owningOrganization });
+                memberships.Add(new OrganizationMember { OwningOrganization = owningOrganization });
             }
 
             memberships.Add(nullMembership ? null : new OrganizationMember());
@@ -89,7 +89,7 @@ namespace Mycelium.SDK.Tests.Poco
             var projectMember = new ProjectMember
             {
                 User = new User { IsPartOfOrganizations = memberships },
-                IsPartOf = new FunctionalProject { BelongsTo = owningOrganization }
+                OwningProject = new FunctionalProject { OwningOrganization = owningOrganization }
             };
 
             Assert.That(() => { _ = projectMember.IsOutsideCollaborator; }, Throws.TypeOf<InvalidOperationException>());
@@ -97,13 +97,13 @@ namespace Mycelium.SDK.Tests.Poco
 
         private static IEnumerable<TestCaseData> ProjectMembersWithMissingRequiredGraphData()
         {
-            yield return new TestCaseData(new ProjectMember { IsPartOf = new FunctionalProject { BelongsTo = new Organization() } }).SetName("Missing user");
+            yield return new TestCaseData(new ProjectMember { OwningProject = new FunctionalProject { OwningOrganization = new Organization() } }).SetName("Missing user");
 
             yield return new TestCaseData(new ProjectMember { User = new User { IsPartOfOrganizations = [] } }).SetName("Missing functional project");
 
-            yield return new TestCaseData(new ProjectMember { User = new User { IsPartOfOrganizations = [] }, IsPartOf = new FunctionalProject() }).SetName("Missing owning organization");
+            yield return new TestCaseData(new ProjectMember { User = new User { IsPartOfOrganizations = [] }, OwningProject = new FunctionalProject() }).SetName("Missing owning organization");
 
-            yield return new TestCaseData(new ProjectMember { User = new User { IsPartOfOrganizations = null }, IsPartOf = new FunctionalProject { BelongsTo = new Organization() } }).SetName("Missing organization-membership collection");
+            yield return new TestCaseData(new ProjectMember { User = new User { IsPartOfOrganizations = null }, OwningProject = new FunctionalProject { OwningOrganization = new Organization() } }).SetName("Missing organization-membership collection");
         }
     }
 }

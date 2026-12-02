@@ -54,7 +54,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 throw new ArgumentNullException(nameof(dto));
             }
 
-            writer.WriteArrayHeader(9);
+            writer.WriteArrayHeader(10);
 
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Id, options);
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.CreatedBy, options);
@@ -62,6 +62,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
             WriteRequiredString(ref writer, dto.Description, "Description");
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.EngineeringMetadataId, options);
             WriteRequiredString(ref writer, dto.Name, "Name");
+            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.OwningProject, options);
             WriteRequiredString(ref writer, dto.ShortName, "ShortName");
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.UpdatedBy, options);
             WriteRoundTripDateTime(ref writer, dto.UpdatedOn);
@@ -96,9 +97,9 @@ namespace Mycelium.SDK.Serializer.MessagePack
             {
                 var fieldCount = reader.ReadArrayHeader();
 
-                if (fieldCount != 9)
+                if (fieldCount != 10)
                 {
-                    throw new MessagePackSerializationException($"Ownership contains {fieldCount} fields; exactly 9 fields are required.");
+                    throw new MessagePackSerializationException($"Ownership contains {fieldCount} fields; exactly 10 fields are required.");
                 }
 
                 var dto = new Ownership();
@@ -109,6 +110,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 dto.Description = ReadRequiredString(ref reader, "Description");
                 dto.EngineeringMetadataId = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.Name = ReadRequiredString(ref reader, "Name");
+                dto.OwningProject = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.ShortName = ReadRequiredString(ref reader, "ShortName");
                 dto.UpdatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.UpdatedOn = ReadRoundTripDateTime(ref reader, "UpdatedOn");

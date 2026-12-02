@@ -33,13 +33,14 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
 
             var reader = new MessagePackReader(buffer.WrittenMemory);
 
-            Assert.That(reader.ReadArrayHeader(), Is.EqualTo(8));
+            Assert.That(reader.ReadArrayHeader(), Is.EqualTo(9));
             AssertGuid(ref reader, dto.Id);
             Assert.That(reader.ReadBoolean(), Is.EqualTo(dto.AllowProjectCreation));
             AssertGuid(ref reader, dto.CreatedBy);
             Assert.That(reader.ReadString(), Is.EqualTo(dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture)));
             Assert.That(reader.ReadString(), Is.EqualTo("review"));
             Assert.That(reader.ReadBoolean(), Is.EqualTo(dto.GrantReadOnlyViewForAudit));
+            AssertGuid(ref reader, dto.OwningOrganization);
             AssertGuid(ref reader, dto.UpdatedBy);
             Assert.That(reader.ReadString(), Is.EqualTo(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture)));
             Assert.That(reader.End, Is.True);
@@ -70,6 +71,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
                 Assert.That(actual.CreatedOn, Is.EqualTo(expected.CreatedOn));
                 Assert.That(actual.DefaultProjectLifecycleOnCreate, Is.EqualTo(expected.DefaultProjectLifecycleOnCreate));
                 Assert.That(actual.GrantReadOnlyViewForAudit, Is.EqualTo(expected.GrantReadOnlyViewForAudit));
+                Assert.That(actual.OwningOrganization, Is.EqualTo(expected.OwningOrganization));
                 Assert.That(actual.UpdatedBy, Is.EqualTo(expected.UpdatedBy));
                 Assert.That(actual.UpdatedOn, Is.EqualTo(expected.UpdatedOn));
                 Assert.That(reader.End, Is.True);
@@ -86,6 +88,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
                 CreatedOn = new DateTime(2026, 9, 10, 11, 12, 13, DateTimeKind.Utc),
                 DefaultProjectLifecycleOnCreate = ProjectLifecycleKind.Review,
                 GrantReadOnlyViewForAudit = false,
+                OwningOrganization = Guid.Parse("50000000-0000-0000-0000-000000000004"),
                 UpdatedBy = Guid.Parse("50000000-0000-0000-0000-000000000003"),
                 UpdatedOn = new DateTime(2026, 10, 11, 12, 13, 14, DateTimeKind.Utc)
             };
@@ -96,13 +99,14 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
             var buffer = new ArrayBufferWriter<byte>();
             var writer = new MessagePackWriter(buffer);
 
-            writer.WriteArrayHeader(8);
+            writer.WriteArrayHeader(9);
             WriteGuid(ref writer, dto.Id);
             writer.Write(dto.AllowProjectCreation);
             WriteGuid(ref writer, dto.CreatedBy);
             writer.Write(dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture));
             writer.Write("review");
             writer.Write(dto.GrantReadOnlyViewForAudit);
+            WriteGuid(ref writer, dto.OwningOrganization);
             WriteGuid(ref writer, dto.UpdatedBy);
             writer.Write(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture));
             writer.Flush();

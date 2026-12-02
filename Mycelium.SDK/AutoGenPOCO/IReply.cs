@@ -23,6 +23,10 @@ namespace Mycelium.SDK.POCO
     [GeneratedCode("Mycelium.SDK", "latest")]
     public partial interface IReply : IMessage
     {
+        /// <summary>
+        /// The owning Comment.
+        /// </summary>
+        IComment OwningComment { get; set; }
     }
 }
 

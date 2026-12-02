@@ -31,7 +31,7 @@ namespace Mycelium.SDK.Validation
         public ProjectInvitationValidator()
         {
             this.RuleForEach(dto => dto.Ownerships).NotEmpty();
-            this.RuleFor(dto => dto.Project).NotEmpty();
+            this.RuleFor(dto => dto.OwningProject).NotEmpty();
         }
     }
 }

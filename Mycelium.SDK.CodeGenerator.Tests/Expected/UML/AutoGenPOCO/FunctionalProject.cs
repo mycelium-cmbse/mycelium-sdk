@@ -30,11 +30,6 @@ namespace Mycelium.SDK.POCO
         public Guid Id { get; set; }
 
         /// <summary>
-        /// References the <see cref="Organization" /> to which the <see cref="FunctionalProject" /> belongs.
-        /// </summary>
-        public IOrganization BelongsTo { get; set; }
-
-        /// <summary>
         /// Contains the <see cref="BranchProtectionRule" /> instances defined for this
         /// <see cref="FunctionalProject" />.
         /// </summary>
@@ -86,6 +81,11 @@ namespace Mycelium.SDK.POCO
         /// The display name of the project.
         /// </summary>
         public string Name { get; set; }
+
+        /// <summary>
+        /// References the <see cref="Organization" /> to which the <see cref="FunctionalProject" /> belongs.
+        /// </summary>
+        public IOrganization OwningOrganization { get; set; }
 
         /// <summary>
         /// The related <see cref="FunctionalProjectPolicy" />

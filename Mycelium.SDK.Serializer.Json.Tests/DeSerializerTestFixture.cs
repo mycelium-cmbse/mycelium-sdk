@@ -177,6 +177,7 @@ namespace Mycelium.SDK.Serializer.Json.Tests
                                      "status": "OPEN",
                                      "createdBy": "74000000-0000-0000-0000-000000000003",
                                      "createdOn": "2026-09-12T10:11:12.0000000Z",
+                                     "owningReview": "74000000-0000-0000-0000-000000000006",
                                      "quotes": null,
                                      "replies": [],
                                      "targetElementId": "74000000-0000-0000-0000-000000000004",
@@ -344,7 +345,7 @@ namespace Mycelium.SDK.Serializer.Json.Tests
                 {
                   "@type": "FunctionalProject",
                   "@id": "60000000-0000-0000-0000-000000000001",
-                  "belongsTo": "not-a-guid"
+                  "owningOrganization": "not-a-guid"
                 }
                 """,
                 """
@@ -459,7 +460,7 @@ namespace Mycelium.SDK.Serializer.Json.Tests
                                                            "lifecycle": "OPEN",
                                                            "visibility": "ORGANIZATION",
                                                            "description": "Runtime contract",
-                                                           "belongsTo": "42000000-0000-0000-0000-000000000001",
+                                                           "owningOrganization": "42000000-0000-0000-0000-000000000001",
                                                            "engineeringProjectId": "43000000-0000-0000-0000-000000000001",
                                                            "policy": "44000000-0000-0000-0000-000000000001",
                                                            "createdBy": "45000000-0000-0000-0000-000000000001",
@@ -477,7 +478,7 @@ namespace Mycelium.SDK.Serializer.Json.Tests
 
                 Assert.That(project.Description, Is.EqualTo("Runtime contract"));
 
-                Assert.That(project.BelongsTo, Is.EqualTo(Guid.Parse("42000000-0000-0000-0000-000000000001")));
+                Assert.That(project.OwningOrganization, Is.EqualTo(Guid.Parse("42000000-0000-0000-0000-000000000001")));
 
                 Assert.That(project.EngineeringProjectId, Is.EqualTo(Guid.Parse("43000000-0000-0000-0000-000000000001")));
 

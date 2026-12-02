@@ -433,6 +433,64 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
+            /// Determines whether the property is stored in the column of its eligible scalar opposite rather than in a column or link table of its own:
+            /// a collection with an eligible scalar opposite. The opposite's DAO writes it, and the property's own DAO reads it back from the opposite
+            /// column. A single-valued end of a composition is never stored through its opposite: both of its ends are stored, see
+            /// <c>QuerySqlIsStoredAtBothEnds</c>.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the property is stored through its eligible scalar opposite.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the property is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the property and its eligible scalar opposite are both single-valued and neither is composite, because the association
+            /// could then be stored at either end.
+            /// </exception>
+            public bool QuerySqlIsStoredThroughOpposite()
+            {
+                ArgumentNullException.ThrowIfNull(property);
+
+                if (property.QuerySqlScalarOpposite() is not { } opposite)
+                {
+                    return false;
+                }
+
+                if (property.QueryIsEnumerable())
+                {
+                    return true;
+                }
+
+                if (property.IsComposite || opposite.IsComposite)
+                {
+                    return false;
+                }
+
+                throw new InvalidOperationException(
+                    $"Association '{property.Association?.Describe() ?? property.XmiId}' between '{property.Describe()}' and '{opposite.Describe()}' has two single-valued ends and is not a " +
+                    "composition, so the SQL schema cannot choose the end that stores it.");
+            }
+
+            /// <summary>
+            /// Determines whether the property is the single-valued owner end of a composition whose part end is an eligible scalar owner reference. Such
+            /// a composition is stored at both ends: the owner's column is tied to the part's owner column by a deferred composite foreign key, so the
+            /// schema enforces both modeled bounds of the owner's end, and its ownership is tracked through the part's owner column only.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the property is a single-valued composite end with an eligible scalar opposite.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the property is <see langword="null" />.
+            /// </exception>
+            public bool QuerySqlIsStoredAtBothEnds()
+            {
+                ArgumentNullException.ThrowIfNull(property);
+
+                return property.IsComposite && !property.QueryIsEnumerable() && property.QuerySqlScalarOpposite() is not null;
+            }
+
+            /// <summary>
             /// Determines whether composition deletion needs a trigger beyond a contained object's scalar owner reference.
             /// </summary>
             /// <returns>
@@ -452,7 +510,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             /// Queries the name of the SQL link table that stores the collection, derived from its declaring class and its own name only.
             /// </summary>
             /// <returns>
-            /// The <c>&lt;owner&gt;_&lt;property&gt;</c> PostgreSQL identifier, for example <c>functional_project_branch_rules</c>.
+            /// The <c>&lt;owner&gt;_&lt;property&gt;</c> PostgreSQL identifier, for example <c>review_reviewers</c>.
             /// </returns>
             /// <exception cref="ArgumentNullException">
             /// Thrown when the property is <see langword="null" />.
@@ -493,13 +551,13 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             /// column, and the link-table name for a link-table collection.
             /// </summary>
             /// <returns>
-            /// The parameter name, for example <c>auditable_thing_created_by</c> or <c>functional_project_branch_rules</c>.
+            /// The parameter name, for example <c>auditable_thing_created_by</c> or <c>review_reviewers</c>.
             /// </returns>
             /// <exception cref="ArgumentNullException">
             /// Thrown when the property is <see langword="null" />.
             /// </exception>
             /// <exception cref="InvalidOperationException">
-            /// Thrown when the property is not owned by a class, or is a collection stored through its scalar opposite, which the DAO does not write.
+            /// Thrown when the property is not owned by a class, or is stored through its scalar opposite, which the DAO does not write.
             /// </exception>
             public string QuerySqlParameterName()
             {
@@ -510,14 +568,14 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
                     throw new InvalidOperationException($"Property '{property.Describe()}' is not owned by a class, so it has no DAO parameter.");
                 }
 
-                if (!property.QueryIsEnumerable())
+                if (property.QuerySqlIsStoredThroughOpposite())
                 {
-                    return $"{owner.QuerySqlIdentifier()}_{property.QuerySqlIdentifier()}";
+                    throw new InvalidOperationException($"Property '{owner.Name}.{property.Name}' is stored through its scalar opposite, so its DAO writes no parameter for it.");
                 }
 
-                return property.QuerySqlRequiresLinkTable()
+                return property.QueryIsEnumerable()
                     ? property.QuerySqlLinkTableName()
-                    : throw new InvalidOperationException($"Property '{owner.Name}.{property.Name}' is stored through its scalar opposite, so its DAO writes no parameter for it.");
+                    : $"{owner.QuerySqlIdentifier()}_{property.QuerySqlIdentifier()}";
             }
 
             /// <summary>

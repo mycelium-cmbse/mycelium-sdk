@@ -68,8 +68,8 @@ namespace Mycelium.SDK.Serializer.Json
             writer.WriteStringValue(dto.CreatedBy);
             writer.WritePropertyName("createdOn"u8);
             writer.WriteStringValue(dto.CreatedOn.ToString("o", System.Globalization.CultureInfo.InvariantCulture));
-            writer.WritePropertyName("organization"u8);
-            writer.WriteStringValue(dto.Organization);
+            writer.WritePropertyName("owningOrganization"u8);
+            writer.WriteStringValue(dto.OwningOrganization);
             writer.WritePropertyName("role"u8);
             writer.WriteStringValue(Mycelium.SDK.Extensions.OrganizationMembershipRoleProvider.Format(dto.Role).ToUpperInvariant());
             writer.WritePropertyName("updatedBy"u8);

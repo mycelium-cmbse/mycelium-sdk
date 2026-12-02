@@ -142,7 +142,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
             foreach (var dto in new[] { parentDto, childDto })
             {
                 dto.UpdatedBy = referenceId;
-                dto.IsPartOf = referenceId;
+                dto.OwningProject = referenceId;
             }
 
             using (Assert.EnterMultipleScope())

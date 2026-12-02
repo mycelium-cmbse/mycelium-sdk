@@ -42,6 +42,11 @@ namespace Mycelium.SDK.POCO
         string Name { get; set; }
 
         /// <summary>
+        /// The owning Project.
+        /// </summary>
+        IFunctionalProject OwningProject { get; set; }
+
+        /// <summary>
         /// An abbreviated label used for ownership indicators in diagrams and UI elements (e.g. "THM", "PWR").
         /// </summary>
         string ShortName { get; set; }

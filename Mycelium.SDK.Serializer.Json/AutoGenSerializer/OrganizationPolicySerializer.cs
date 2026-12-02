@@ -74,6 +74,8 @@ namespace Mycelium.SDK.Serializer.Json
             writer.WriteStringValue(Mycelium.SDK.Extensions.ProjectLifecycleKindProvider.Format(dto.DefaultProjectLifecycleOnCreate).ToUpperInvariant());
             writer.WritePropertyName("grantReadOnlyViewForAudit"u8);
             writer.WriteBooleanValue(dto.GrantReadOnlyViewForAudit);
+            writer.WritePropertyName("owningOrganization"u8);
+            writer.WriteStringValue(dto.OwningOrganization);
             writer.WritePropertyName("updatedBy"u8);
             writer.WriteStringValue(dto.UpdatedBy);
             writer.WritePropertyName("updatedOn"u8);

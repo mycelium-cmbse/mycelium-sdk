@@ -58,13 +58,14 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(reader.ReadArrayHeader(), Is.EqualTo(8));
+                Assert.That(reader.ReadArrayHeader(), Is.EqualTo(9));
                 AssertGuid(ref reader, dto.Id);
                 Assert.That(reader.ReadBoolean(), Is.EqualTo(dto.AllowAutoNamespaceImport));
                 Assert.That(reader.ReadBoolean(), Is.EqualTo(dto.AllowAutoPublishMode));
                 Assert.That(reader.ReadBoolean(), Is.EqualTo(dto.AllowVersionBranching));
                 AssertGuid(ref reader, dto.CreatedBy);
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture)));
+                AssertGuid(ref reader, dto.OwningProject);
                 AssertGuid(ref reader, dto.UpdatedBy);
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture)));
                 Assert.That(reader.End, Is.True);
@@ -84,7 +85,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(reader.ReadArrayHeader(), Is.EqualTo(8));
+                Assert.That(reader.ReadArrayHeader(), Is.EqualTo(9));
 
                 for (var index = 0; index < 5; index++)
                 {
@@ -146,11 +147,12 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(reader.ReadArrayHeader(), Is.EqualTo(10));
+                Assert.That(reader.ReadArrayHeader(), Is.EqualTo(11));
                 AssertGuid(ref reader, dto.Id);
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.Content));
                 AssertGuid(ref reader, dto.CreatedBy);
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture)));
+                AssertGuid(ref reader, dto.OwningReview);
                 Assert.That(reader.TryReadNil(), Is.True);
                 Assert.That(reader.ReadArrayHeader(), Is.EqualTo(2));
                 AssertGuid(ref reader, dto.Replies[0]);
@@ -177,7 +179,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(dto.DefaultReviewers, Is.EqualTo(expectedReviewers));
-                Assert.That(reader.ReadArrayHeader(), Is.EqualTo(11));
+                Assert.That(reader.ReadArrayHeader(), Is.EqualTo(12));
                 AssertGuid(ref reader, dto.Id);
                 AssertGuid(ref reader, dto.CreatedBy);
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture)));
@@ -190,6 +192,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
                 Assert.That(reader.ReadString(), Is.EqualTo("viewer"));
                 Assert.That(reader.ReadInt32(), Is.EqualTo(dto.MinimumRequiredApprovals));
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.Name));
+                AssertGuid(ref reader, dto.OwningProject);
                 Assert.That(reader.ReadBoolean(), Is.EqualTo(dto.ReviewRequired));
                 AssertGuid(ref reader, dto.UpdatedBy);
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture)));
@@ -300,7 +303,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(reader.ReadArrayHeader(), Is.EqualTo(11));
+                Assert.That(reader.ReadArrayHeader(), Is.EqualTo(12));
 
                 for (var index = 0; index < 3; index++)
                 {
@@ -339,7 +342,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(reader.ReadArrayHeader(), Is.EqualTo(11));
+                Assert.That(reader.ReadArrayHeader(), Is.EqualTo(12));
 
                 for (var index = 0; index < 3; index++)
                 {
@@ -402,8 +405,8 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
             Assert.That(() => MessagePackFormatterProbe.DeserializeStringDictionary(payload), Throws.TypeOf<MessagePackSerializationException>());
         }
 
-        [TestCase(9)]
-        [TestCase(11)]
+        [TestCase(10)]
+        [TestCase(12)]
         public void Verify_that_incorrect_DTO_field_counts_are_rejected(int fieldCount)
         {
             var payload = CreateIncorrectFieldCountPayload(fieldCount);
@@ -412,7 +415,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
                 () => MessagePackSerializer.Deserialize<Comment>(payload, SerializerOptions),
                 Throws.TypeOf<MessagePackSerializationException>()
                     .And.Matches<MessagePackSerializationException>(exception =>
-                        exception.ToString().Contains($"Comment contains {fieldCount} fields; exactly 10 fields are required.", StringComparison.Ordinal)));
+                        exception.ToString().Contains($"Comment contains {fieldCount} fields; exactly 11 fields are required.", StringComparison.Ordinal)));
         }
 
         [Test]
@@ -437,6 +440,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
                 Assert.That(actual.Content, Is.EqualTo(expected.Content));
                 Assert.That(actual.CreatedBy, Is.EqualTo(expected.CreatedBy));
                 Assert.That(actual.CreatedOn, Is.EqualTo(expected.CreatedOn));
+                Assert.That(actual.OwningReview, Is.EqualTo(expected.OwningReview));
                 Assert.That(actual.Quotes, Is.EqualTo(expected.Quotes));
                 Assert.That(actual.Replies, Is.EqualTo(expected.Replies));
                 Assert.That(actual.TargetElementId, Is.EqualTo(expected.TargetElementId));
@@ -479,7 +483,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(actual.Id, Is.EqualTo(expected.Id));
-                Assert.That(actual.BelongsTo, Is.EqualTo(expected.BelongsTo));
+                Assert.That(actual.OwningOrganization, Is.EqualTo(expected.OwningOrganization));
                 Assert.That(actual.BranchRules, Is.EqualTo(expected.BranchRules));
                 Assert.That(actual.CreatedBy, Is.EqualTo(expected.CreatedBy));
                 Assert.That(actual.CreatedOn, Is.EqualTo(expected.CreatedOn));
@@ -531,6 +535,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
                 MergeAllowedFor = [ProjectMemberRole.Administrator, ProjectMemberRole.Viewer],
                 MinimumRequiredApprovals = 2,
                 Name = "Protected main",
+                OwningProject = Guid.Parse("10000000-0000-0000-0000-000000000007"),
                 ReviewRequired = true,
                 UpdatedBy = Guid.Parse("10000000-0000-0000-0000-000000000005"),
                 UpdatedOn = new DateTime(2026, 2, 3, 4, 5, 6, DateTimeKind.Utc)
@@ -546,6 +551,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
                 Content = "Review this element.",
                 CreatedBy = Guid.Parse("20000000-0000-0000-0000-000000000003"),
                 CreatedOn = new DateTime(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc),
+                OwningReview = Guid.Parse("20000000-0000-0000-0000-000000000002"),
                 Quotes = Guid.Parse("20000000-0000-0000-0000-000000000004"),
                 Replies =
                 [
@@ -563,7 +569,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
             return new FunctionalProject
             {
                 Id = Guid.Parse("30000000-0000-0000-0000-000000000001"),
-                BelongsTo = Guid.Parse("30000000-0000-0000-0000-000000000002"),
+                OwningOrganization = Guid.Parse("30000000-0000-0000-0000-000000000002"),
                 BranchRules = [Guid.Parse("30000000-0000-0000-0000-000000000003")],
                 CreatedBy = Guid.Parse("30000000-0000-0000-0000-000000000004"),
                 CreatedOn = new DateTime(2026, 5, 6, 7, 8, 9, DateTimeKind.Utc),
@@ -598,6 +604,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
                 AllowVersionBranching = true,
                 CreatedBy = Guid.Parse("40000000-0000-0000-0000-000000000002"),
                 CreatedOn = new DateTime(2026, 7, 8, 9, 10, 11, DateTimeKind.Utc),
+                OwningProject = Guid.Parse("40000000-0000-0000-0000-000000000004"),
                 UpdatedBy = Guid.Parse("40000000-0000-0000-0000-000000000003"),
                 UpdatedOn = new DateTime(2026, 8, 9, 10, 11, 12, DateTimeKind.Utc)
             };
@@ -610,7 +617,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
             reader.ReadArrayHeader();
 
-            for (var index = 0; index < 6; index++)
+            for (var index = 0; index < 7; index++)
             {
                 reader.Skip();
             }
@@ -633,7 +640,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
             var buffer = new ArrayBufferWriter<byte>();
             var writer = new MessagePackWriter(buffer);
 
-            writer.WriteArrayHeader(8);
+            writer.WriteArrayHeader(9);
             writer.WriteBinHeader(idByteCount);
             writer.WriteRaw(dto.Id.ToByteArray().AsSpan(0, idByteCount));
             writer.Write(dto.AllowAutoNamespaceImport);
@@ -654,6 +661,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
                 writer.Write(createdOn ?? dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture));
             }
 
+            WriteGuid(ref writer, dto.OwningProject);
             WriteGuid(ref writer, dto.UpdatedBy);
             writer.Write(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture));
             writer.Flush();
@@ -667,7 +675,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
             var buffer = new ArrayBufferWriter<byte>();
             var writer = new MessagePackWriter(buffer);
 
-            writer.WriteArrayHeader(11);
+            writer.WriteArrayHeader(12);
             WriteGuid(ref writer, dto.Id);
             WriteGuid(ref writer, dto.CreatedBy);
             writer.Write(dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture));
@@ -692,6 +700,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
             writer.Write("viewer");
             writer.Write(dto.MinimumRequiredApprovals);
             writer.Write(dto.Name);
+            WriteGuid(ref writer, dto.OwningProject);
             writer.Write(dto.ReviewRequired);
             WriteGuid(ref writer, dto.UpdatedBy);
             writer.Write(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture));

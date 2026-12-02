@@ -65,6 +65,7 @@ namespace Mycelium.SDK.Serializer.Json
             var hasCreatedBy = false;
             var hasCreatedOn = false;
             var hasDescription = false;
+            var hasOwningProject = false;
             var hasReviewers = false;
             var hasSourceBranchId = false;
             var hasStatus = false;
@@ -171,6 +172,15 @@ namespace Mycelium.SDK.Serializer.Json
                     dto.Description = Utf8JsonReaderHelper.ReadRequiredString(ref reader);
 
                     hasDescription = true;
+                    continue;
+                }
+                if (reader.ValueTextEquals("owningProject"u8))
+                {
+                    Utf8JsonReaderHelper.ReadNext(ref reader);
+
+                    dto.OwningProject = Utf8JsonReaderHelper.ReadGuid(ref reader);
+
+                    hasOwningProject = true;
                     continue;
                 }
                 if (reader.ValueTextEquals("reviewers"u8))
@@ -305,6 +315,14 @@ namespace Mycelium.SDK.Serializer.Json
                 logger.LogDebug(
                     "The {PropertyName} JSON property was not found in {DtoType}: {Id}. The construction default is retained.",
                     "description",
+                    "Review",
+                    dto.Id);
+            }
+            if (!hasOwningProject)
+            {
+                logger.LogDebug(
+                    "The {PropertyName} JSON property was not found in {DtoType}: {Id}. The construction default is retained.",
+                    "owningProject",
                     "Review",
                     dto.Id);
             }

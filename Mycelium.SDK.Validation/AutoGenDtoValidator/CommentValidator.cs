@@ -30,6 +30,7 @@ namespace Mycelium.SDK.Validation
         /// </summary>
         public CommentValidator()
         {
+            this.RuleFor(dto => dto.OwningReview).NotEmpty();
             this.RuleForEach(dto => dto.Replies).NotEmpty();
             this.RuleFor(dto => dto.TargetElementId).NotEmpty();
         }

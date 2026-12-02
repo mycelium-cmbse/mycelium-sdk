@@ -74,6 +74,8 @@ namespace Mycelium.SDK.Serializer.Json
             writer.WriteStringValue(dto.EngineeringMetadataId);
             writer.WritePropertyName("name"u8);
             writer.WriteStringValue(dto.Name);
+            writer.WritePropertyName("owningProject"u8);
+            writer.WriteStringValue(dto.OwningProject);
             writer.WritePropertyName("shortName"u8);
             writer.WriteStringValue(dto.ShortName);
             writer.WritePropertyName("updatedBy"u8);

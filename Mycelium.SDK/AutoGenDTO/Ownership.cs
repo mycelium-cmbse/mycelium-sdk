@@ -57,6 +57,11 @@ namespace Mycelium.SDK.DTO
         public string Name { get; set; }
 
         /// <summary>
+        /// The owning Project.
+        /// </summary>
+        public Guid OwningProject { get; set; }
+
+        /// <summary>
         /// An abbreviated label used for ownership indicators in diagrams and UI elements (e.g. "THM", "PWR").
         /// </summary>
         public string ShortName { get; set; }

@@ -70,6 +70,8 @@ namespace Mycelium.SDK.Serializer.Json
             writer.WriteStringValue(dto.CreatedBy);
             writer.WritePropertyName("createdOn"u8);
             writer.WriteStringValue(dto.CreatedOn.ToString("o", System.Globalization.CultureInfo.InvariantCulture));
+            writer.WritePropertyName("owningReview"u8);
+            writer.WriteStringValue(dto.OwningReview);
             writer.WritePropertyName("quotes"u8);
             if (dto.Quotes.HasValue)
             {

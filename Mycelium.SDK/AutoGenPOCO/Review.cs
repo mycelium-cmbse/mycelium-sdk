@@ -50,6 +50,11 @@ namespace Mycelium.SDK.POCO
         public string Description { get; set; }
 
         /// <summary>
+        /// The owning Project.
+        /// </summary>
+        public IFunctionalProject OwningProject { get; set; }
+
+        /// <summary>
         /// References the <see cref="User" /> instances designated as reviewers for this <see cref="Review" />.
         /// </summary>
         public List<IUser> Reviewers { get; set; } = [];

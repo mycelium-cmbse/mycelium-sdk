@@ -233,7 +233,8 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
-            /// Queries the scalar references declared directly by the class that are stored as UUID columns of its SQL table.
+            /// Queries the scalar references declared directly by the class that are stored as UUID columns of its SQL table, including the owner end
+            /// of a composition stored at both ends.
             /// </summary>
             /// <returns>
             /// The single-valued SQL reference properties, in the deterministic order of <c>QuerySqlReferenceProperties</c>.
@@ -241,12 +242,15 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             /// <exception cref="ArgumentNullException">
             /// Thrown when the class is <see langword="null" />.
             /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when a single-valued reference and its eligible scalar opposite form an association that is not a composition.
+            /// </exception>
             public IReadOnlyList<IProperty> QuerySqlColumnProperties()
             {
                 ArgumentNullException.ThrowIfNull(umlClass);
 
                 return umlClass.QuerySqlReferenceProperties()
-                    .Where(property => !property.QueryIsEnumerable())
+                    .Where(property => !property.QueryIsEnumerable() && !property.QuerySqlIsStoredThroughOpposite())
                     .ToArray();
             }
 

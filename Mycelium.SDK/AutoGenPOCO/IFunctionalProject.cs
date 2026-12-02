@@ -25,11 +25,6 @@ namespace Mycelium.SDK.POCO
     public partial interface IFunctionalProject : IAuditableThing
     {
         /// <summary>
-        /// References the <see cref="Organization" /> to which the <see cref="FunctionalProject" /> belongs.
-        /// </summary>
-        IOrganization BelongsTo { get; set; }
-
-        /// <summary>
         /// Contains the <see cref="BranchProtectionRule" /> instances defined for this
         /// <see cref="FunctionalProject" />.
         /// </summary>
@@ -71,6 +66,11 @@ namespace Mycelium.SDK.POCO
         /// The display name of the project.
         /// </summary>
         string Name { get; set; }
+
+        /// <summary>
+        /// References the <see cref="Organization" /> to which the <see cref="FunctionalProject" /> belongs.
+        /// </summary>
+        IOrganization OwningOrganization { get; set; }
 
         /// <summary>
         /// The related <see cref="FunctionalProjectPolicy" />

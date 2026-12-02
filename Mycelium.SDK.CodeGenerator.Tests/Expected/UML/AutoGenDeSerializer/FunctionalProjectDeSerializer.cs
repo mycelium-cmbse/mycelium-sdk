@@ -61,7 +61,6 @@ namespace Mycelium.SDK.Serializer.Json
             var hasId = false;
             var hasEndObject = false;
 
-            var hasBelongsTo = false;
             var hasBranchRules = false;
             var hasCreatedBy = false;
             var hasCreatedOn = false;
@@ -72,6 +71,7 @@ namespace Mycelium.SDK.Serializer.Json
             var hasInvolves = false;
             var hasLifecycle = false;
             var hasName = false;
+            var hasOwningOrganization = false;
             var hasPolicy = false;
             var hasReviews = false;
             var hasSharedPreferences = false;
@@ -123,15 +123,6 @@ namespace Mycelium.SDK.Serializer.Json
                     continue;
                 }
 
-                if (reader.ValueTextEquals("belongsTo"u8))
-                {
-                    Utf8JsonReaderHelper.ReadNext(ref reader);
-
-                    dto.BelongsTo = Utf8JsonReaderHelper.ReadGuid(ref reader);
-
-                    hasBelongsTo = true;
-                    continue;
-                }
                 if (reader.ValueTextEquals("branchRules"u8))
                 {
                     Utf8JsonReaderHelper.ReadNext(ref reader);
@@ -282,6 +273,15 @@ namespace Mycelium.SDK.Serializer.Json
                     hasName = true;
                     continue;
                 }
+                if (reader.ValueTextEquals("owningOrganization"u8))
+                {
+                    Utf8JsonReaderHelper.ReadNext(ref reader);
+
+                    dto.OwningOrganization = Utf8JsonReaderHelper.ReadGuid(ref reader);
+
+                    hasOwningOrganization = true;
+                    continue;
+                }
                 if (reader.ValueTextEquals("policy"u8))
                 {
                     Utf8JsonReaderHelper.ReadNext(ref reader);
@@ -376,14 +376,6 @@ namespace Mycelium.SDK.Serializer.Json
                 throw new JsonException("The required @id metadata property is missing.");
             }
 
-            if (!hasBelongsTo)
-            {
-                logger.LogDebug(
-                    "The {PropertyName} JSON property was not found in {DtoType}: {Id}. The construction default is retained.",
-                    "belongsTo",
-                    "FunctionalProject",
-                    dto.Id);
-            }
             if (!hasBranchRules)
             {
                 logger.LogDebug(
@@ -461,6 +453,14 @@ namespace Mycelium.SDK.Serializer.Json
                 logger.LogDebug(
                     "The {PropertyName} JSON property was not found in {DtoType}: {Id}. The construction default is retained.",
                     "name",
+                    "FunctionalProject",
+                    dto.Id);
+            }
+            if (!hasOwningOrganization)
+            {
+                logger.LogDebug(
+                    "The {PropertyName} JSON property was not found in {DtoType}: {Id}. The construction default is retained.",
+                    "owningOrganization",
                     "FunctionalProject",
                     dto.Id);
             }

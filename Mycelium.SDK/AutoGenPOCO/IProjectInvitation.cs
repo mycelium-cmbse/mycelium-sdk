@@ -33,7 +33,7 @@ namespace Mycelium.SDK.POCO
         /// <summary>
         /// References the <see cref="FunctionalProject" /> the invitee is invited to join.
         /// </summary>
-        IFunctionalProject Project { get; set; }
+        IFunctionalProject OwningProject { get; set; }
 
         /// <summary>
         /// The <see cref="ProjectMemberRole" /> granted to the invitee on acceptance.

@@ -31,7 +31,7 @@ namespace Mycelium.SDK.Validation
         public ProjectMemberValidator()
         {
             this.RuleFor(dto => dto.ActiveOwnership).Must(value => !value.HasValue || value.Value != Guid.Empty);
-            this.RuleFor(dto => dto.IsPartOf).NotEmpty();
+            this.RuleFor(dto => dto.OwningProject).NotEmpty();
             this.RuleForEach(dto => dto.Owns).NotEmpty();
             this.RuleFor(dto => dto.User).NotEmpty();
         }

@@ -51,6 +51,11 @@ namespace Mycelium.SDK.POCO
         string Name { get; set; }
 
         /// <summary>
+        /// The owning Project.
+        /// </summary>
+        IFunctionalProject OwningProject { get; set; }
+
+        /// <summary>
         /// Indicates whether at least one approved <see cref="Review" /> is required before a merge can
         /// proceed.
         /// </summary>
