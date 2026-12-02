@@ -19,6 +19,7 @@
         <PackageReference Include="Humanizer.Core"/>
         <PackageReference Include="Microsoft.CodeAnalysis"/>
         <PackageReference Include="Microsoft.OpenApi"/>
+        <PackageReference Include="Mycelium.ICD.FunctionalDataService"/>
         <PackageReference Include="Mycelium.Model.CommonPrimitives"/>
         <PackageReference Include="Mycelium.Model.Fabric"/>
         <PackageReference Include="uml4net.HandleBars"/>
@@ -31,6 +32,9 @@
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
         <None Include="$(MyceliumModelCommonPrimitivesXmiPath)" Link="Resources\mycelium-commonprimitives.xmi" Condition="'$(MyceliumModelCommonPrimitivesXmiPath)' != ''">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Include="$(MyceliumIcdFunctionalDataServiceOpenApiPath)" Link="Resources\mycelium-functional-data-service.openapi.json" Condition="'$(MyceliumIcdFunctionalDataServiceOpenApiPath)' != ''">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
     </ItemGroup>
@@ -109,6 +113,18 @@
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
         <None Update="Templates\OpenApi\carter-module-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\rest-client-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\rest-client-interface-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\Partials\rest-client-return-type-partial-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\Partials\rest-client-parameters-partial-template.hbs">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
         <None Update="Templates\Pim\service-interface-template.hbs">

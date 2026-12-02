@@ -45,17 +45,71 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             {
                 ArgumentNullException.ThrowIfNull(document);
 
-                var operationSearch = new OperationSearch((_, _, _) => true);
-
-                new OpenApiWalker(operationSearch).Walk(document);
-
-                return operationSearch.SearchResults
-                    .OrderBy(searchResult => searchResult.QueryPath(), StringComparer.Ordinal)
-                    .ThenBy(searchResult => searchResult.QueryHttpMethodRank())
-                    .GroupBy(searchResult => searchResult.QueryTag(), StringComparer.Ordinal)
-                    .OrderBy(group => group.Key, StringComparer.Ordinal)
-                    .ToArray();
+                return GroupOperations(QueryOperations(document));
             }
+
+            /// <summary>
+            /// Queries the operations of a document that a client calls, grouped by the tag that owns them.
+            /// </summary>
+            /// <returns>
+            /// One group per tag that owns at least one client operation, ordered by tag name, each
+            /// containing its client operations ordered by path and then by HTTP method.
+            /// </returns>
+            /// <remarks>
+            /// An operation marked <c>x-internal</c> is served to the infrastructure in front of the server,
+            /// never to a client, so it is left out; a tag that owns only such operations yields no group.
+            /// </remarks>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the document is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when an operation carries no tag, has no path, or uses an HTTP method that has no
+            /// defined emission order.
+            /// </exception>
+            public IReadOnlyList<IGrouping<string, SearchResult>> QueryClientOperationGroups()
+            {
+                ArgumentNullException.ThrowIfNull(document);
+
+                return GroupOperations(QueryOperations(document).Where(searchResult => !searchResult.QueryIsInternal()));
+            }
+        }
+
+        /// <summary>
+        /// Queries every operation of a document.
+        /// </summary>
+        /// <param name="document">
+        /// The OpenAPI document that is queried.
+        /// </param>
+        /// <returns>
+        /// The operations of the document, in document order.
+        /// </returns>
+        private static IEnumerable<SearchResult> QueryOperations(OpenApiDocument document)
+        {
+            var operationSearch = new OperationSearch((_, _, _) => true);
+
+            new OpenApiWalker(operationSearch).Walk(document);
+
+            return operationSearch.SearchResults;
+        }
+
+        /// <summary>
+        /// Groups operations by the tag that owns them, in a deterministic order.
+        /// </summary>
+        /// <param name="operations">
+        /// The operations to group.
+        /// </param>
+        /// <returns>
+        /// One group per tag, ordered by tag name, each containing the operations of that tag ordered by
+        /// path and then by HTTP method.
+        /// </returns>
+        private static IReadOnlyList<IGrouping<string, SearchResult>> GroupOperations(IEnumerable<SearchResult> operations)
+        {
+            return operations
+                .OrderBy(searchResult => searchResult.QueryPath(), StringComparer.Ordinal)
+                .ThenBy(searchResult => searchResult.QueryHttpMethodRank())
+                .GroupBy(searchResult => searchResult.QueryTag(), StringComparer.Ordinal)
+                .OrderBy(group => group.Key, StringComparer.Ordinal)
+                .ToArray();
         }
     }
 }

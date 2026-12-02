@@ -1,0 +1,1 @@
+{{ #if (Operation.QueryReturnsDataTransferObjects this) }}Task<IReadOnlyList<{{ Operation.WriteResponseTypeName this }}>>{{ else if (Operation.QueryReturnsNothing this) }}Task{{ else }}Task<{{ Operation.WriteMappedResponseTypeName this "Session" "FunctionalDataServiceSession" }}>{{ /if }}

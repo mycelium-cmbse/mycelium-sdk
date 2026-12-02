@@ -56,7 +56,7 @@ The pipeline:
 2. **Generator**: `Mycelium.SDK.CodeGenerator` reads the XMI via `uml4net.xmi` (with the Enterprise Architect extender) and renders Handlebars templates from `Mycelium.SDK.CodeGenerator/Templates/Uml/*.hbs`.
 3. **Output**: `Mycelium.SDK/AutoGenDTO/`, `Mycelium.SDK/AutoGenPOCO/`, `Mycelium.SDK/AutoGenEnum/`.
 
-There are four independent pipelines: this UML one, the OpenAPI one (Carter route modules), the PIM one (Fabric service and repository interfaces) and the Core one (Fabric core-data service provider and element DAOs). The latter three target the `mycelium-fabric` repository and generate nothing into `Mycelium.SDK/`.
+There are five independent pipelines: this UML one, the OpenAPI one (Carter route modules), the Functional Data REST client one, the PIM one (Fabric service and repository interfaces) and the Core one (Fabric core-data service provider and element DAOs). The Carter, PIM and Core pipelines target the `mycelium-fabric` repository and generate nothing into `Mycelium.SDK/`; the REST client is generated into `Mycelium.SDK.REST/` in this repository.
 
 Generator classes in `Mycelium.SDK.CodeGenerator/Generators/UmlHandleBarsGenerators/`:
 
@@ -111,6 +111,24 @@ Two rules specific to this pipeline:
 - **The algorithm lives in the `.hbs`.** Following the SysML2.NET idiom, the template owns the loops and the branching; the C# side is `Query*` predicates/collections and `Write*` identifier emitters in `Extensions/OpenApi{Document,Operation,Tag}Extensions.cs`, registered through `HandleBarHelpers/OpenApi{Tag,Operation}Helper.cs`. Do not pre-compose C# statements in C#.
 
 Document loading is centralised in `Mycelium.SDK.CodeGenerator.Tests/OpenApi/OpenApiLoadingTestFixture.cs` (`ReadSystemsModelingApiAsync()`). It reads with `ValidationRuleSet.GetEmptyRuleSet()` — the default rule set throws `UriFormatException` because the OMG export gives every schema a `$id` the validator cannot resolve as a `Uri`. Reuse that helper rather than building a second reader.
+
+### OpenAPI-driven generation (Functional Data REST client)
+
+A further pipeline generates the client of Mycelium's own **Functional Data Service** from its interface control document (ICD), following the shape of SysML2.NET's `PsmApiClient` (STARIONGROUP/SysML2.NET#404). The OMG API is not covered here: its client is SysML2.NET's, reached through `SysML2.NET.REST` and wrapped by `SessionService`.
+
+- **Input** (read-only): `mycelium-functional-data-service.openapi.json` from the `Mycelium.ICD.FunctionalDataService` package, which mycelium-model publishes. The generator project copies it unchanged into build/test output `Resources/` through the package-exported `$(MyceliumIcdFunctionalDataServiceOpenApiPath)`, as it does the model XMI. It is loaded by `OpenApiLoadingTestFixture.ReadFunctionalDataServiceApiAsync()`.
+- **Generator**: `Generators/OpenApiHandleBarsGenerators/OpenApiRestClientGenerator.cs` renders `Templates/OpenApi/rest-client-template.hbs` once per tag into `<Tag>Api.cs`, a part of `public partial class FunctionalDataServiceClient`, and `Templates/OpenApi/rest-client-interface-template.hbs` once into `IFunctionalDataServiceClient.cs`; both share the signature partials under `Templates/OpenApi/Partials/`.
+- **Output**: staged into the test project's `bin/.../OpenApi/_Mycelium.SDK.REST.AutoGenRestClient/`; goldens in `Expected/OpenApi/AutoGenRestClient/` hold the complete output. The committed destination is `Mycelium.SDK.REST/AutoGenRestClient/`, reached by the same reviewed manual copy the UML `AutoGen*` folders use, and gated by the committed-source parity test.
+
+Rules specific to this pipeline:
+
+- **The generator emits the operations and nothing else.** Sending a request, checking its status and reading its body are hand-written once in `Mycelium.SDK.REST/FunctionalDataServiceClient.cs` (`SendAsync`, `EnsureSuccessAsync`, `CreateContentAsync`, `ReadDataTransferObjectsAsync`, `Read<Schema>Async`); a member the generated code calls and that is missing is a compile error.
+- **An operation marked `x-internal` is left out** (`QueryClientOperationGroups`): `checkAccess` serves nginx's `auth_request`, never a client, so the `Auth` tag yields no file.
+- **The data transfer object is named by the `@type` constant of the schema, never by the schema** (`OpenApiSchemaExtensions.QueryClassName`). A union discriminated by `@type` becomes the interface of its root (`Thing` → `IThing`). A `…Patch` body carries the `@type` of its class, so PATCH sends the **complete** data transfer object; the server applies every member it carries.
+- **A response is read in one of three ways**: no content → `Task`; an array of the union → `Task<IReadOnlyList<IThing>>`, because the include flags add the referenced and composed objects of other classes; a single referenced schema that is not a data transfer object → the C# type the reviewed table in `Partials/rest-client-return-type-partial-template.hbs` maps it onto (`Session` → the hand-written `FunctionalDataServiceSession`). Anything else, an unmapped schema, a parameter that is not a path UUID or a query boolean, a header parameter, or an optional request body fails generation.
+- **A failed request throws; it does not return `ErrorOr`.** `FunctionalDataServiceException` carries the status code and the `description` of the `Error` body, or `null` when the body is not an `Error`. An `ErrorOr` service over the client, like `SessionService`, is a separate layer.
+- **The client never handles a credential.** The gateway authenticates every request, so a host attaches the user's bearer token to the `HttpClient` it registers through a `DelegatingHandler`. Requests are relative to its `BaseAddress`, which ends with a slash so that a gateway prefix is kept.
+- **The ICD and the data transfer objects come from different packages.** ICD 0.4.0 is aligned with `Mycelium.Model.Fabric` 0.5.0, whose properties differ from the 0.4.1 the DTOs are generated from (the `owning*` back-references); the class names are the same, so the client generates and compiles, but the payloads match only once the model package is bumped.
 
 ### PIM-driven generation (Fabric service and repository interfaces)
 
@@ -250,7 +268,13 @@ Mycelium.SDK.CodeGenerator (net10.0, not packaged)
   ├── Extensions/                         - UML class / property / name queries
   └── Templates/Uml/                      - *.hbs templates (copied to output)
 
+Mycelium.SDK.REST (netstandard2.1; net10.0)
+  ├── AutoGenRestClient/             - generated Functional Data Service client (Mycelium.SDK.REST)
+  ├── FunctionalDataServiceClient.cs - hand-coded request plumbing of the client
+  └── SessionService.cs              - ErrorOr session over the SysML2.NET REST client
+
 Mycelium.SDK.Tests (net10.0)                - runtime contract of the generated SDK
+Mycelium.SDK.REST.Tests (net10.0)           - REST client and session behaviour, over RichardSzalay.MockHttp
 Mycelium.SDK.CodeGenerator.Tests (net10.0)  - model validation, generation, golden files
 ```
 
@@ -273,6 +297,7 @@ Further `*.Tests` projects are expected; this list is not exhaustive. A new one 
 - **`Resources/*.xmi` is read-only** — an external Enterprise Architect export, never edited in this repository. A needed model element is raised as a UML proposal to the architect, not applied locally; see "The UML model is READ-ONLY" above. Files under `AutoGen*` are likewise never hand-written.
 - **Generated code destined for another solution is never this agent's to compile.** When a generator here emits source for a different solution — the Carter modules for `mycelium-fabric`, for example — verifying that the emitted C# compiles is the consuming solution's responsibility. Do not create scratch projects, probe builds or compile harnesses to type-check generated output. What this repository guarantees is that generation is deterministic and matches its reviewed goldens; compilation is proven downstream.
 - **`Resources/ptc-25-02-29.xmi` is read-only** — the OMG Systems Modeling API and Services PIM export, on exactly the same footing as the other resources. Never edit it, not even to correct the `getQueryById` double return or to supply the missing `KerML Abstract Syntax.xml` references; both are handled in the template and documented above. A genuine defect is raised with OMG.
+- **The Functional Data Service ICD is read-only** — `mycelium-functional-data-service.openapi.json` arrives in the `Mycelium.ICD.FunctionalDataService` package and is copied unchanged into `Resources/` at build time. Never patch it; a defect is raised in `mycelium-model`, and a new version arrives as a package bump.
 - **`Resources/ptc-25-02-30.json` is read-only** — the OMG Systems Modeling API and Services OpenAPI document, on exactly the same footing as the XMI exports. Never edit it, not even to work around a specification quirk. A generator that cannot handle the document must fail loudly; a genuine defect in the specification is raised with OMG, not patched locally. (One such quirk is live today: `datatypeId` is typed `format: uri` yet sits in a single path segment, which cannot match a URI containing a slash. The route is generated unconstrained and the question left open deliberately.)
 - **`Resources/SysML_only_xmi.uml` and `Resources/KerML_only_xmi.uml` are read-only** — the SysML v2 / KerML abstract-syntax exports, on the same footing as the other resources. They are replaced only together with the SysML2.NET version Fabric consumes, never edited.
 

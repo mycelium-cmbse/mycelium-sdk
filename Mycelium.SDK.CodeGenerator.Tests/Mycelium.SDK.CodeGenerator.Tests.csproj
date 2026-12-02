@@ -125,6 +125,13 @@
     </ItemGroup>
 
     <ItemGroup>
+        <None Include="..\Mycelium.SDK.REST\AutoGenRestClient\**\*"
+              Link="Committed\Mycelium.SDK.REST\AutoGenRestClient\%(RecursiveDir)%(Filename)%(Extension)">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+    </ItemGroup>
+
+    <ItemGroup>
         <Folder Include="Committed\Mycelium.SDK.Extensions\AutoGenEnumProvider\"/>
     </ItemGroup>
 
