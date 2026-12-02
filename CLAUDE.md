@@ -52,7 +52,7 @@ must never be edited directly. Change the **template or the helper** instead —
 
 The pipeline:
 
-1. **Input** (read-only): `mycelium-fabric.xmi` from `Mycelium.Model.Fabric` 0.4.1 is the source of truth for SDK generation. Its `Fabric` package uses `mycelium-commonprimitives.xmi` from the package's `Mycelium.Model.CommonPrimitives` 0.4.0 dependency. The export also applies the stereotypes of the `Mycelium` UML profile, which carry generation semantics; see "Mycelium profile rules" below. The generator project copies both files unchanged into build/test output `Resources/` using the package-exported MSBuild paths. Standard UML primitives resolve offline through UML4Net's embedded resource. The approved custom DataTypes map `UUID` to `Guid`, `URI` to `Uri`, and retain `DateTime` and `Dictionary<string,string>`; code generation and documentation use the same UML4Net C# mappings. Runtime projects do not depend on these model packages.
+1. **Input** (read-only): `mycelium-fabric.xmi` from `Mycelium.Model.Fabric` 0.5.0 is the source of truth for SDK generation. Its `Fabric` package uses `mycelium-commonprimitives.xmi` from the package's `Mycelium.Model.CommonPrimitives` 0.5.0 dependency. The export also applies the stereotypes of the `Mycelium` UML profile, which carry generation semantics; see "Mycelium profile rules" below. The generator project copies both files unchanged into build/test output `Resources/` using the package-exported MSBuild paths. Standard UML primitives resolve offline through UML4Net's embedded resource. The approved custom DataTypes map `UUID` to `Guid`, `URI` to `Uri`, and retain `DateTime` and `Dictionary<string,string>`; code generation and documentation use the same UML4Net C# mappings. Runtime projects do not depend on these model packages.
 2. **Generator**: `Mycelium.SDK.CodeGenerator` reads the XMI via `uml4net.xmi` (with the Enterprise Architect extender) and renders Handlebars templates from `Mycelium.SDK.CodeGenerator/Templates/Uml/*.hbs`.
 3. **Output**: `Mycelium.SDK/AutoGenDTO/`, `Mycelium.SDK/AutoGenPOCO/`, `Mycelium.SDK/AutoGenEnum/`.
 
@@ -84,6 +84,15 @@ The Fabric export applies the `Mycelium` UML profile inside `mycelium-fabric.xmi
   - a single reference receives the acting user's identifier, through the generated `AssignManagedValuesOnCreate` / `AssignManagedValuesOnUpdate` overrides that Fabric's hand-written `DaoBase` calls;
   - a single `DateTime` receives the transaction time, written by the generated DAO statements through the generated schema function `fabric.now_utc()`, which returns UTC text ending in `Z`. An update keeps the stored value of a property assigned on creation only;
   - a collection or any other type fails generation, naming the property.
+
+### Relational storage of associations
+
+The generated SQL schema stores each association once, at the end the model makes eligible (`QuerySqlIsStoredThroughOpposite` in `Extensions/PropertyExtension.cs`):
+
+- A collection whose opposite is a navigable single-valued reference gets no link table: the opposite's column stores it.
+- The single-valued owner end of a composition is stored in the part's owner column, not in a column of the owner. That column carries a deferrable `UNIQUE` constraint, so an owner has at most one such part.
+- An association with two single-valued ends that is not a composition fails generation, naming the association, because nothing in the model decides which end stores it.
+- A property stored through its opposite has no DAO parameter. Its DAO reads it back from the opposite column.
 
 ### OpenAPI-driven generation (Carter route modules)
 

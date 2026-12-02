@@ -466,15 +466,8 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
                     return false;
                 }
 
-                var association = property.Association switch
-                {
-                    null => property.XmiId,
-                    { Name: var name } when !string.IsNullOrWhiteSpace(name) => name,
-                    { XmiId: var xmiId } => xmiId
-                };
-
                 throw new InvalidOperationException(
-                    $"Association '{association}' between '{property.Describe()}' and '{opposite.Describe()}' has two single-valued ends and is not a " +
+                    $"Association '{property.Association?.Describe() ?? property.XmiId}' between '{property.Describe()}' and '{opposite.Describe()}' has two single-valued ends and is not a " +
                     "composition, so the SQL schema cannot choose the end that stores it.");
             }
 
