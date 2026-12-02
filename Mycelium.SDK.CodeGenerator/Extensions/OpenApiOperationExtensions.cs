@@ -636,7 +636,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
         /// Thrown when the operation has a parameter that is neither in its path nor in its query, which a
         /// client does not send.
         /// </exception>
-        private static IReadOnlyList<IOpenApiParameter> QueryParameters(SearchResult searchResult, ParameterLocation location)
+        private static IOpenApiParameter[] QueryParameters(SearchResult searchResult, ParameterLocation location)
         {
             var parameters = searchResult.Operation?.Parameters ?? [];
 

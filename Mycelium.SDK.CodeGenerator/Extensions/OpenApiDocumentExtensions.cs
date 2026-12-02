@@ -102,7 +102,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
         /// One group per tag, ordered by tag name, each containing the operations of that tag ordered by
         /// path and then by HTTP method.
         /// </returns>
-        private static IReadOnlyList<IGrouping<string, SearchResult>> GroupOperations(IEnumerable<SearchResult> operations)
+        private static IGrouping<string, SearchResult>[] GroupOperations(IEnumerable<SearchResult> operations)
         {
             return operations
                 .OrderBy(searchResult => searchResult.QueryPath(), StringComparer.Ordinal)
