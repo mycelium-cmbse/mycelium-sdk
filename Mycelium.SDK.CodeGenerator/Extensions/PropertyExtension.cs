@@ -466,9 +466,12 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
                     return false;
                 }
 
-                var association = property.Association is { } modeledAssociation
-                    ? string.IsNullOrWhiteSpace(modeledAssociation.Name) ? modeledAssociation.XmiId : modeledAssociation.Name
-                    : property.XmiId;
+                var association = property.Association switch
+                {
+                    null => property.XmiId,
+                    { Name: var name } when !string.IsNullOrWhiteSpace(name) => name,
+                    { XmiId: var xmiId } => xmiId
+                };
 
                 throw new InvalidOperationException(
                     $"Association '{association}' between '{property.Describe()}' and '{opposite.Describe()}' has two single-valued ends and is not a " +
