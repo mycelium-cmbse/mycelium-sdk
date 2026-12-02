@@ -3,7 +3,7 @@
     <PropertyGroup>
         <TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>
         <LangVersion>14.0</LangVersion>
-        <Version>0.4.0</Version>
+        <Version>0.5.0</Version>
         <Description>The data access layer of the Mycelium SDK: the generated PostgreSQL schema scripts.</Description>
         <PackageId>Mycelium.SDK.Dal</PackageId>
         <Company>Starion Group S.A.</Company>
@@ -13,7 +13,7 @@
         <RepositoryType>Git</RepositoryType>
         <Authors>Sam Gerene, Antoine Théate, Régis André, Tanase-Marius Manafu, Omrane Haj Mohamed</Authors>
         <RequireLicenseAcceptance>true</RequireLicenseAcceptance>
-        <PackageReleaseNotes>Replaces the initial PostgreSQL schema 0001_initial.sql with the one generated from Mycelium.Model.Fabric 0.4.1 (CommonPrimitives 0.4.0), exposed through SqlSchemaScripts.GetAll(): invitation tables, a position column on the ordered Comment.replies and Review.comments link tables, value-search indexes, deferrable uniqueness constraints on Organization.name and User.externalIdentifier, and the fabric.now_utc() function. A database created from an earlier script is not upgraded and must be recreated.</PackageReleaseNotes>
+        <PackageReleaseNotes>Replaces 0001_initial.sql with the schema generated from Mycelium.Model.Fabric 0.5.0 (CommonPrimitives 0.5.0). Collections whose parts reference their owner are stored in the parts' owner columns instead of link tables: comment_replies, functional_project_branch_rules, functional_project_defines, functional_project_reviews and review_comments are removed, and Comment.replies and Review.comments are no longer ordered. FunctionalProject.policy and Organization.policy are stored at both ends and tied by a deferred composite foreign key, so each project and organization has exactly one policy. A database created from an earlier script is not upgraded and must be recreated.</PackageReleaseNotes>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <GenerateSBOM>true</GenerateSBOM>

@@ -3,8 +3,8 @@
     <PropertyGroup>
         <TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>
         <LangVersion>14.0</LangVersion>
-        <Version>0.4.0</Version>
-        <PackageReleaseNotes>Adds the InvitationStatus enumeration provider; enumeration providers rebuilt against Mycelium.SDK 0.4.0.</PackageReleaseNotes>
+        <Version>0.5.0</Version>
+        <PackageReleaseNotes>No functional change; version aligned with the coordinated 0.5.0 release.</PackageReleaseNotes>
         <Description>Enumeration providers and extension methods for the Mycelium SDK.</Description>
         <PackageId>Mycelium.SDK.Extensions</PackageId>
         <Company>Starion Group S.A.</Company>
