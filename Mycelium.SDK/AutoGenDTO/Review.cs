@@ -50,6 +50,11 @@ namespace Mycelium.SDK.DTO
         public string Description { get; set; }
 
         /// <summary>
+        /// The owning Project.
+        /// </summary>
+        public Guid OwningProject { get; set; }
+
+        /// <summary>
         /// References the <see cref="User" /> instances designated as reviewers for this <see cref="Review" />.
         /// </summary>
         public List<Guid> Reviewers { get; set; } = [];

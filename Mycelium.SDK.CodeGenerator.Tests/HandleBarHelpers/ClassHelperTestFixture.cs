@@ -104,9 +104,9 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
             var result = template(projectMember);
 
             Assert.That(result, Is.EqualTo(
-                    "activeOwnership;isOutsideCollaborator;isPartOf;owns;role;user;|" +
+                    "activeOwnership;isOutsideCollaborator;owningProject;owns;role;user;|" +
                     "id;activeOwnership;createdBy;createdOn;isOutsideCollaborator;" +
-                    "isPartOf;owns;role;updatedBy;updatedOn;user;"));
+                    "owningProject;owns;role;updatedBy;updatedOn;user;"));
         }
 
         [Test]

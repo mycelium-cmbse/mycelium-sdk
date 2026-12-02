@@ -195,6 +195,65 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Extensions
             }
         }
 
+        [Test]
+        public void VerifyThatOnlyTheOwnerEndOfAOneToOneCompositionIsStoredThroughItsOpposite()
+        {
+            var (owner, part, ownerEnd, partEnd) = CreateOneToOneAssociation(AggregationKind.Composite);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(ownerEnd.QuerySqlIsStoredThroughOpposite(), Is.True);
+                Assert.That(partEnd.QuerySqlIsStoredThroughOpposite(), Is.False);
+                Assert.That(owner.QuerySqlColumnProperties(), Is.Empty);
+                Assert.That(part.QuerySqlColumnProperties(), Is.EqualTo([partEnd]));
+                Assert.That(() => ownerEnd.QuerySqlParameterName(), Throws.InvalidOperationException.With.Message.Contains("stored through its scalar opposite"));
+                Assert.That(partEnd.QuerySqlParameterName(), Is.EqualTo("part_owner"));
+            }
+        }
+
+        [Test]
+        public void VerifyThatANonCompositeOneToOneAssociationFailsGenerationNamingTheAssociation()
+        {
+            var (owner, part, ownerEnd, partEnd) = CreateOneToOneAssociation(AggregationKind.None);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(() => ownerEnd.QuerySqlIsStoredThroughOpposite(), Throws.InvalidOperationException.With.Message.Contains("'OwnerPart'"));
+                Assert.That(() => partEnd.QuerySqlIsStoredThroughOpposite(), Throws.InvalidOperationException.With.Message.Contains("'OwnerPart'"));
+                Assert.That(() => owner.QuerySqlColumnProperties(), Throws.InvalidOperationException);
+                Assert.That(() => part.QuerySqlColumnProperties(), Throws.InvalidOperationException);
+            }
+        }
+
+        [Test]
+        public void VerifyThatQuerySqlIsStoredThroughOppositeRejectsANullProperty()
+        {
+            IProperty property = null;
+
+            Assert.That(() => property.QuerySqlIsStoredThroughOpposite(), Throws.ArgumentNullException);
+        }
+
+        private static (Class Owner, Class Part, Property OwnerEnd, Property PartEnd) CreateOneToOneAssociation(AggregationKind ownerAggregation)
+        {
+            var owner = new Class { XmiId = "owner-class", Name = "Owner" };
+            var part = new Class { XmiId = "part-class", Name = "Part" };
+            var association = new Association { XmiId = "owner-part-association", Name = "OwnerPart" };
+            var ownerEnd = new Property { XmiId = "owner-part", Name = "part", Type = part, Association = association, Aggregation = ownerAggregation };
+            var partEnd = new Property { XmiId = "part-owner", Name = "owner", Type = owner, Association = association };
+
+            foreach (var end in new[] { ownerEnd, partEnd })
+            {
+                end.LowerValue.Add(new LiteralInteger { Value = 1 });
+                end.UpperValue.Add(new LiteralUnlimitedNatural { Value = "1" });
+            }
+
+            owner.OwnedAttribute.Add(ownerEnd);
+            part.OwnedAttribute.Add(partEnd);
+            association.MemberEnd.AddRange([ownerEnd, partEnd]);
+
+            return (owner, part, ownerEnd, partEnd);
+        }
+
         private IProperty QueryProperty(string className, string propertyName)
         {
             return this.classes.Single(umlClass => umlClass.Name == className)

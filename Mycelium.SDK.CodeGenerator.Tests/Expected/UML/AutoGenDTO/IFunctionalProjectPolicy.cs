@@ -38,6 +38,11 @@ namespace Mycelium.SDK.DTO
         /// Asserts that the branching system for the version control is allowed or not.
         /// </summary>
         bool AllowVersionBranching { get; set; }
+
+        /// <summary>
+        /// The owning Project.
+        /// </summary>
+        Guid OwningProject { get; set; }
     }
 }
 

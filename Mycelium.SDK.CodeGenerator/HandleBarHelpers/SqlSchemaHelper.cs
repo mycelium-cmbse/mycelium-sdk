@@ -232,12 +232,12 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
 
                 foreach (var property in references[umlClass.XmiId])
                 {
-                    var isLink = property.QuerySqlRequiresLinkTable();
-
-                    if (property.QueryIsEnumerable() && !isLink)
+                    if (property.QuerySqlIsStoredThroughOpposite())
                     {
                         continue;
                     }
+
+                    var isLink = property.QuerySqlRequiresLinkTable();
 
                     var target = (IClass)property.Type;
                     var targetTable = tableNames[ClassIdentityPrefix + target.XmiId];
@@ -256,7 +256,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                     {
                         storageTable = table;
                         column = ClaimName(claims, $"the column of {element}", property.QuerySqlIdentifier(), ColumnScope(table));
-                        var exclusive = property.IsComposite;
+                        var exclusive = property.IsComposite || (ownerEnd && !property.Opposite.QueryIsEnumerable());
 
                         columns.Add(new
                         {

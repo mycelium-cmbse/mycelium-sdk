@@ -65,7 +65,7 @@ namespace Mycelium.SDK.POCO
         /// <summary>
         /// References the <see cref="FunctionalProject" /> the invitee is invited to join.
         /// </summary>
-        public IFunctionalProject Project { get; set; }
+        public IFunctionalProject OwningProject { get; set; }
 
         /// <summary>
         /// The <see cref="DateTime" /> at which the invitation was accepted, declined or revoked.

@@ -25,6 +25,11 @@ namespace Mycelium.SDK.POCO
     public partial interface IComment : IMessage
     {
         /// <summary>
+        /// The owning Review.
+        /// </summary>
+        IReview OwningReview { get; set; }
+
+        /// <summary>
         /// Contains threaded reply instances nested under this comment.
         /// </summary>
         List<IReply> Replies { get; set; }

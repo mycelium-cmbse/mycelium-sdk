@@ -64,7 +64,7 @@ namespace Mycelium.SDK.Serializer.Json.Tests
                 ActiveOwnership = ownership,
                 CreatedBy = Guid.Parse("82000000-0000-0000-0000-000000000003"),
                 CreatedOn = new DateTime(2026, 8, 9, 10, 11, 12, DateTimeKind.Utc),
-                IsPartOf = Guid.Parse("82000000-0000-0000-0000-000000000004"),
+                OwningProject = Guid.Parse("82000000-0000-0000-0000-000000000004"),
                 Owns =
                 [
                     ownership,
@@ -78,7 +78,7 @@ namespace Mycelium.SDK.Serializer.Json.Tests
             var functionalProject = new FunctionalProject
             {
                 Id = Guid.Parse("83000000-0000-0000-0000-000000000001"),
-                BelongsTo = Guid.Parse("83000000-0000-0000-0000-000000000002"),
+                OwningOrganization = Guid.Parse("83000000-0000-0000-0000-000000000002"),
                 BranchRules =
                 [
                     Guid.Parse("83000000-0000-0000-0000-000000000003"),

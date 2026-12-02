@@ -60,14 +60,18 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
             {{ #if (#Class.QuerySqlReferenceProperties umlClass) }}
                 || jsonb_build_object(
             {{ #each (#Class.QuerySqlReferenceProperties umlClass) as | property | }}
+            {{ #if (#Property.QuerySqlIsStoredThroughOpposite property) }}
             {{ #if (#Property.QueryIsEnumerable property) }}
+                    '{{ #String.LowerCaseFirstLetter property.Name }}', COALESCE((SELECT jsonb_agg(opposite.{{ #SQL.WriteIdentityColumnName }} ORDER BY opposite.{{ #SQL.WriteIdentityColumnName }}) FROM {{ #SQL.WriteSchemaName }}.{{ #Property.WriteSqlOppositeTableName property }} AS opposite WHERE opposite.{{ #Property.WriteSqlOppositeColumnName property }} = {{ #Class.WriteSqlRootTableName umlClass }}.{{ #SQL.WriteIdentityColumnName }}), '[]'::jsonb){{ #unless @last }},{{ /unless }}
+            {{ else }}
+                    '{{ #String.LowerCaseFirstLetter property.Name }}', (SELECT opposite.{{ #SQL.WriteIdentityColumnName }} FROM {{ #SQL.WriteSchemaName }}.{{ #Property.WriteSqlOppositeTableName property }} AS opposite WHERE opposite.{{ #Property.WriteSqlOppositeColumnName property }} = {{ #Class.WriteSqlRootTableName umlClass }}.{{ #SQL.WriteIdentityColumnName }}){{ #unless @last }},{{ /unless }}
+            {{ /if }}
+            {{ else }}
             {{ #if (#Property.QuerySqlRequiresLinkTable property) }}
                     '{{ #String.LowerCaseFirstLetter property.Name }}', COALESCE((SELECT jsonb_agg(link.{{ #SQL.WriteLinkTargetColumnName }} ORDER BY link.{{ #if (#Property.QuerySqlLinkHasPosition property) }}{{ #SQL.WriteLinkPositionColumnName }}{{ else }}{{ #SQL.WriteLinkTargetColumnName }}{{ /if }}) FROM {{ #SQL.WriteSchemaName }}.{{ #Property.WriteSqlLinkTableName property }} AS link WHERE link.{{ #SQL.WriteLinkSourceColumnName }} = {{ #Class.WriteSqlRootTableName umlClass }}.{{ #SQL.WriteIdentityColumnName }}), '[]'::jsonb){{ #unless @last }},{{ /unless }}
             {{ else }}
-                    '{{ #String.LowerCaseFirstLetter property.Name }}', COALESCE((SELECT jsonb_agg(opposite.{{ #SQL.WriteIdentityColumnName }} ORDER BY opposite.{{ #SQL.WriteIdentityColumnName }}) FROM {{ #SQL.WriteSchemaName }}.{{ #Property.WriteSqlOppositeTableName property }} AS opposite WHERE opposite.{{ #Property.WriteSqlOppositeColumnName property }} = {{ #Class.WriteSqlRootTableName umlClass }}.{{ #SQL.WriteIdentityColumnName }}), '[]'::jsonb){{ #unless @last }},{{ /unless }}
-            {{ /if }}
-            {{ else }}
                     '{{ #String.LowerCaseFirstLetter property.Name }}', {{ #Class.WriteSqlTableName umlClass }}.{{ #Property.WriteSqlColumnName property }}{{ #unless @last }},{{ /unless }}
+            {{ /if }}
             {{ /if }}
             {{ /each }}
                 )

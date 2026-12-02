@@ -64,6 +64,7 @@ namespace Mycelium.SDK.Serializer.Json
             var hasContent = false;
             var hasCreatedBy = false;
             var hasCreatedOn = false;
+            var hasOwningComment = false;
             var hasQuotes = false;
             var hasUpdatedBy = false;
             var hasUpdatedOn = false;
@@ -139,6 +140,15 @@ namespace Mycelium.SDK.Serializer.Json
                     hasCreatedOn = true;
                     continue;
                 }
+                if (reader.ValueTextEquals("owningComment"u8))
+                {
+                    Utf8JsonReaderHelper.ReadNext(ref reader);
+
+                    dto.OwningComment = Utf8JsonReaderHelper.ReadGuid(ref reader);
+
+                    hasOwningComment = true;
+                    continue;
+                }
                 if (reader.ValueTextEquals("quotes"u8))
                 {
                     Utf8JsonReaderHelper.ReadNext(ref reader);
@@ -207,6 +217,14 @@ namespace Mycelium.SDK.Serializer.Json
                 logger.LogDebug(
                     "The {PropertyName} JSON property was not found in {DtoType}: {Id}. The construction default is retained.",
                     "createdOn",
+                    "Reply",
+                    dto.Id);
+            }
+            if (!hasOwningComment)
+            {
+                logger.LogDebug(
+                    "The {PropertyName} JSON property was not found in {DtoType}: {Id}. The construction default is retained.",
+                    "owningComment",
                     "Reply",
                     dto.Id);
             }

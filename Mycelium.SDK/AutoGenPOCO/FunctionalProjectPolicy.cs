@@ -55,6 +55,11 @@ namespace Mycelium.SDK.POCO
         public DateTime CreatedOn { get; set; }
 
         /// <summary>
+        /// The owning Project.
+        /// </summary>
+        public IFunctionalProject OwningProject { get; set; }
+
+        /// <summary>
         /// References the <see cref="User" /> that provide the last update on the current
         /// <see cref="IAuditableThing" />.
         /// </summary>

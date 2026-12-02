@@ -54,7 +54,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 throw new ArgumentNullException(nameof(dto));
             }
 
-            writer.WriteArrayHeader(8);
+            writer.WriteArrayHeader(9);
 
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Id, options);
             writer.Write(dto.AllowProjectCreation);
@@ -62,6 +62,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
             WriteRoundTripDateTime(ref writer, dto.CreatedOn);
             ProjectLifecycleKindMessagePackFormatter.Instance.Serialize(ref writer, dto.DefaultProjectLifecycleOnCreate, options);
             writer.Write(dto.GrantReadOnlyViewForAudit);
+            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.OwningOrganization, options);
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.UpdatedBy, options);
             WriteRoundTripDateTime(ref writer, dto.UpdatedOn);
         }
@@ -95,9 +96,9 @@ namespace Mycelium.SDK.Serializer.MessagePack
             {
                 var fieldCount = reader.ReadArrayHeader();
 
-                if (fieldCount != 8)
+                if (fieldCount != 9)
                 {
-                    throw new MessagePackSerializationException($"OrganizationPolicy contains {fieldCount} fields; exactly 8 fields are required.");
+                    throw new MessagePackSerializationException($"OrganizationPolicy contains {fieldCount} fields; exactly 9 fields are required.");
                 }
 
                 var dto = new OrganizationPolicy();
@@ -108,6 +109,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 dto.CreatedOn = ReadRoundTripDateTime(ref reader, "CreatedOn");
                 dto.DefaultProjectLifecycleOnCreate = ProjectLifecycleKindMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.GrantReadOnlyViewForAudit = reader.ReadBoolean();
+                dto.OwningOrganization = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.UpdatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.UpdatedOn = ReadRoundTripDateTime(ref reader, "UpdatedOn");
 

@@ -30,13 +30,13 @@ namespace Mycelium.SDK.Validation
         /// </summary>
         public FunctionalProjectValidator()
         {
-            this.RuleFor(dto => dto.BelongsTo).NotEmpty();
             this.RuleForEach(dto => dto.BranchRules).NotEmpty();
             this.RuleForEach(dto => dto.Defines).NotEmpty();
             this.RuleFor(dto => dto.Description).Must(value => !string.IsNullOrWhiteSpace(value));
             this.RuleFor(dto => dto.EngineeringProjectId).NotEmpty();
             this.RuleForEach(dto => dto.Involves).NotEmpty();
             this.RuleFor(dto => dto.Name).Must(value => !string.IsNullOrWhiteSpace(value));
+            this.RuleFor(dto => dto.OwningOrganization).NotEmpty();
             this.RuleFor(dto => dto.Policy).NotEmpty();
             this.RuleForEach(dto => dto.Reviews).NotEmpty();
             this.RuleFor(dto => dto.SharedPreferences).NotNull();

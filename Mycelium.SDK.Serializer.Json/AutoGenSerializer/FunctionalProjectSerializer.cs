@@ -64,8 +64,6 @@ namespace Mycelium.SDK.Serializer.Json
             writer.WriteStartObject();
             writer.WriteString("@type"u8, "FunctionalProject"u8);
             writer.WriteString("@id"u8, dto.Id);
-            writer.WritePropertyName("belongsTo"u8);
-            writer.WriteStringValue(dto.BelongsTo);
             writer.WriteStartArray("branchRules"u8);
 
             foreach (var item in dto.BranchRules)
@@ -104,6 +102,8 @@ namespace Mycelium.SDK.Serializer.Json
             writer.WriteStringValue(Mycelium.SDK.Extensions.ProjectLifecycleKindProvider.Format(dto.Lifecycle).ToUpperInvariant());
             writer.WritePropertyName("name"u8);
             writer.WriteStringValue(dto.Name);
+            writer.WritePropertyName("owningOrganization"u8);
+            writer.WriteStringValue(dto.OwningOrganization);
             writer.WritePropertyName("policy"u8);
             writer.WriteStringValue(dto.Policy);
             writer.WriteStartArray("reviews"u8);

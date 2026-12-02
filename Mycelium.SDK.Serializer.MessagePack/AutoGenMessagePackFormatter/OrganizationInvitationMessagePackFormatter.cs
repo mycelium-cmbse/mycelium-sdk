@@ -69,7 +69,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 writer.WriteNil();
             }
             writer.Write(dto.InviteeEmail);
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Organization, options);
+            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.OwningOrganization, options);
             if (dto.RespondedOn.HasValue)
             {
                 WriteRoundTripDateTime(ref writer, dto.RespondedOn.Value);
@@ -133,7 +133,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                     dto.Invitee = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 }
                 dto.InviteeEmail = reader.ReadString();
-                dto.Organization = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
+                dto.OwningOrganization = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 if (reader.TryReadNil())
                 {
                     dto.RespondedOn = null;

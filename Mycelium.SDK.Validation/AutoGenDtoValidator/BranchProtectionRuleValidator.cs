@@ -34,6 +34,7 @@ namespace Mycelium.SDK.Validation
             this.RuleFor(dto => dto.EngineeringBranchId).NotEmpty();
             this.RuleFor(dto => dto.MergeAllowedFor).Must(value => (value?.Count ?? 0) >= 1);
             this.RuleFor(dto => dto.Name).Must(value => !string.IsNullOrWhiteSpace(value));
+            this.RuleFor(dto => dto.OwningProject).NotEmpty();
         }
     }
 }

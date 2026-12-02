@@ -175,7 +175,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Extensions
             {
                 Assert.That(interfaceProperties.Select(property => property.Name), Is.EqualTo([
                     "activeOwnership",
-                    "isPartOf",
+                    "owningProject",
                     "owns",
                     "role",
                     "user"
@@ -186,7 +186,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Extensions
                     "activeOwnership",
                     "createdBy",
                     "createdOn",
-                    "isPartOf",
+                    "owningProject",
                     "owns",
                     "role",
                     "updatedBy",
@@ -272,7 +272,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Extensions
                 "createdBy",
                 "createdOn",
                 "isOutsideCollaborator",
-                "isPartOf",
+                "owningProject",
                 "owns",
                 "role",
                 "updatedBy",
@@ -328,7 +328,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Extensions
                 Assert.That(properties.Select(property => property.Name), Is.EqualTo([
                     "activeOwnership",
                     "isOutsideCollaborator",
-                    "isPartOf",
+                    "owningProject",
                     "owns",
                     "role",
                     "user"
@@ -340,7 +340,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Extensions
                     .Where(property => property.Association is not null)
                     .Select(property => property.Name), Is.EquivalentTo([
                     "activeOwnership",
-                    "isPartOf",
+                    "owningProject",
                     "owns",
                     "user"
                 ]));

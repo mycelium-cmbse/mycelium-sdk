@@ -42,7 +42,7 @@ namespace Mycelium.SDK.DTO
         /// <summary>
         /// References the <see cref="Organization" /> this <see cref="OrganizationMember" /> belongs to.
         /// </summary>
-        public Guid Organization { get; set; }
+        public Guid OwningOrganization { get; set; }
 
         /// <summary>
         /// The <see cref="OrganizationMembershipRole" /> assigned to the user within the organization.

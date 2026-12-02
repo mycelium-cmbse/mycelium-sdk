@@ -54,12 +54,13 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 throw new ArgumentNullException(nameof(dto));
             }
 
-            writer.WriteArrayHeader(10);
+            writer.WriteArrayHeader(11);
 
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Id, options);
             WriteRequiredString(ref writer, dto.Content, "Content");
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.CreatedBy, options);
             WriteRoundTripDateTime(ref writer, dto.CreatedOn);
+            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.OwningReview, options);
             if (dto.Quotes.HasValue)
             {
                 GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Quotes.Value, options);
@@ -116,9 +117,9 @@ namespace Mycelium.SDK.Serializer.MessagePack
             {
                 var fieldCount = reader.ReadArrayHeader();
 
-                if (fieldCount != 10)
+                if (fieldCount != 11)
                 {
-                    throw new MessagePackSerializationException($"Comment contains {fieldCount} fields; exactly 10 fields are required.");
+                    throw new MessagePackSerializationException($"Comment contains {fieldCount} fields; exactly 11 fields are required.");
                 }
 
                 var dto = new Comment();
@@ -127,6 +128,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 dto.Content = ReadRequiredString(ref reader, "Content");
                 dto.CreatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.CreatedOn = ReadRoundTripDateTime(ref reader, "CreatedOn");
+                dto.OwningReview = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 if (reader.TryReadNil())
                 {
                     dto.Quotes = null;

@@ -33,7 +33,7 @@ namespace Mycelium.SDK.DTO
         /// <summary>
         /// References the <see cref="FunctionalProject" /> this <see cref="ProjectMember" /> belongs to.
         /// </summary>
-        Guid IsPartOf { get; set; }
+        Guid OwningProject { get; set; }
 
         /// <summary>
         /// References all <see cref="Ownership" /> domains assigned to this <see cref="ProjectMember" />.

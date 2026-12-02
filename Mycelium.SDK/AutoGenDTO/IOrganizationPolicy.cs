@@ -39,6 +39,11 @@ namespace Mycelium.SDK.DTO
         /// organization for audit purposes.
         /// </summary>
         bool GrantReadOnlyViewForAudit { get; set; }
+
+        /// <summary>
+        /// The owning Organization.
+        /// </summary>
+        Guid OwningOrganization { get; set; }
     }
 }
 

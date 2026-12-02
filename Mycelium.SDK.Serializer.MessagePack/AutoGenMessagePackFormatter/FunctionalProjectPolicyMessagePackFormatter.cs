@@ -54,7 +54,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 throw new ArgumentNullException(nameof(dto));
             }
 
-            writer.WriteArrayHeader(8);
+            writer.WriteArrayHeader(9);
 
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Id, options);
             writer.Write(dto.AllowAutoNamespaceImport);
@@ -62,6 +62,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
             writer.Write(dto.AllowVersionBranching);
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.CreatedBy, options);
             WriteRoundTripDateTime(ref writer, dto.CreatedOn);
+            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.OwningProject, options);
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.UpdatedBy, options);
             WriteRoundTripDateTime(ref writer, dto.UpdatedOn);
         }
@@ -95,9 +96,9 @@ namespace Mycelium.SDK.Serializer.MessagePack
             {
                 var fieldCount = reader.ReadArrayHeader();
 
-                if (fieldCount != 8)
+                if (fieldCount != 9)
                 {
-                    throw new MessagePackSerializationException($"FunctionalProjectPolicy contains {fieldCount} fields; exactly 8 fields are required.");
+                    throw new MessagePackSerializationException($"FunctionalProjectPolicy contains {fieldCount} fields; exactly 9 fields are required.");
                 }
 
                 var dto = new FunctionalProjectPolicy();
@@ -108,6 +109,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 dto.AllowVersionBranching = reader.ReadBoolean();
                 dto.CreatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.CreatedOn = ReadRoundTripDateTime(ref reader, "CreatedOn");
+                dto.OwningProject = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.UpdatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.UpdatedOn = ReadRoundTripDateTime(ref reader, "UpdatedOn");
 

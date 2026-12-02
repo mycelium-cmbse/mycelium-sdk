@@ -25,6 +25,11 @@ namespace Mycelium.SDK.DTO
     public partial interface IComment : IMessage
     {
         /// <summary>
+        /// The owning Review.
+        /// </summary>
+        Guid OwningReview { get; set; }
+
+        /// <summary>
         /// Contains threaded reply instances nested under this comment.
         /// </summary>
         List<Guid> Replies { get; set; }

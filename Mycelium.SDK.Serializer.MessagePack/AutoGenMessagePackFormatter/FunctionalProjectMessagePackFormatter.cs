@@ -57,7 +57,6 @@ namespace Mycelium.SDK.Serializer.MessagePack
             writer.WriteArrayHeader(18);
 
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Id, options);
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.BelongsTo, options);
             if (dto.BranchRules == null)
             {
                 writer.WriteNil();
@@ -104,6 +103,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
             }
             ProjectLifecycleKindMessagePackFormatter.Instance.Serialize(ref writer, dto.Lifecycle, options);
             WriteRequiredString(ref writer, dto.Name, "Name");
+            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.OwningOrganization, options);
             GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Policy, options);
             if (dto.Reviews == null)
             {
@@ -168,7 +168,6 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 var dto = new FunctionalProject();
 
                 dto.Id = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                dto.BelongsTo = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 if (reader.TryReadNil())
                 {
                     dto.BranchRules = null;
@@ -233,6 +232,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                 }
                 dto.Lifecycle = ProjectLifecycleKindMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.Name = ReadRequiredString(ref reader, "Name");
+                dto.OwningOrganization = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 dto.Policy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 if (reader.TryReadNil())
                 {

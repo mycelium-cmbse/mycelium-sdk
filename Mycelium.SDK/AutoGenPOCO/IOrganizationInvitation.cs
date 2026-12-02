@@ -28,7 +28,7 @@ namespace Mycelium.SDK.POCO
         /// <summary>
         /// References the <see cref="Organization" /> the invitee is invited to join.
         /// </summary>
-        IOrganization Organization { get; set; }
+        IOrganization OwningOrganization { get; set; }
 
         /// <summary>
         /// The <see cref="OrganizationMembershipRole" /> granted to the invitee on acceptance.

@@ -33,9 +33,9 @@ namespace Mycelium.SDK.POCO
         {
             var user = this.User ?? throw new InvalidOperationException("A project member must reference a user.");
 
-            var project = this.IsPartOf ?? throw new InvalidOperationException("A project member must reference a functional project.");
+            var project = this.OwningProject ?? throw new InvalidOperationException("A project member must reference a functional project.");
 
-            var owningOrganization = project.BelongsTo ?? throw new InvalidOperationException("A functional project must reference its owning organization.");
+            var owningOrganization = project.OwningOrganization ?? throw new InvalidOperationException("A functional project must reference its owning organization.");
 
             var organizationMemberships = user.IsPartOfOrganizations ?? throw new InvalidOperationException("A user must provide its organization memberships.");
 
@@ -48,7 +48,7 @@ namespace Mycelium.SDK.POCO
                     throw new InvalidOperationException("An organization-membership entry must not be null.");
                 }
 
-                var organization = membership.Organization ?? throw new InvalidOperationException("An organization membership must reference an organization.");
+                var organization = membership.OwningOrganization ?? throw new InvalidOperationException("An organization membership must reference an organization.");
 
                 hasMatchingMembership |= organization.Id == owningOrganization.Id;
             }

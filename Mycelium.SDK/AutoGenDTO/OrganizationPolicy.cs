@@ -56,6 +56,11 @@ namespace Mycelium.SDK.DTO
         public bool GrantReadOnlyViewForAudit { get; set; }
 
         /// <summary>
+        /// The owning Organization.
+        /// </summary>
+        public Guid OwningOrganization { get; set; }
+
+        /// <summary>
         /// References the <see cref="User" /> that provide the last update on the current
         /// <see cref="IAuditableThing" />.
         /// </summary>

@@ -82,7 +82,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                     GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Ownerships[i], options);
                 }
             }
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Project, options);
+            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.OwningProject, options);
             if (dto.RespondedOn.HasValue)
             {
                 WriteRoundTripDateTime(ref writer, dto.RespondedOn.Value);
@@ -165,7 +165,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
                         dto.Ownerships.Add(GuidMessagePackFormatter.Instance.Deserialize(ref reader, options));
                     }
                 }
-                dto.Project = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
+                dto.OwningProject = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
                 if (reader.TryReadNil())
                 {
                     dto.RespondedOn = null;

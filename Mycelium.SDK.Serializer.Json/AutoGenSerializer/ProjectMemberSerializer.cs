@@ -77,8 +77,8 @@ namespace Mycelium.SDK.Serializer.Json
             writer.WriteStringValue(dto.CreatedBy);
             writer.WritePropertyName("createdOn"u8);
             writer.WriteStringValue(dto.CreatedOn.ToString("o", System.Globalization.CultureInfo.InvariantCulture));
-            writer.WritePropertyName("isPartOf"u8);
-            writer.WriteStringValue(dto.IsPartOf);
+            writer.WritePropertyName("owningProject"u8);
+            writer.WriteStringValue(dto.OwningProject);
             writer.WriteStartArray("owns"u8);
 
             foreach (var item in dto.Owns)

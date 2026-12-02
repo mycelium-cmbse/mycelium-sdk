@@ -44,6 +44,11 @@ namespace Mycelium.SDK.POCO
         public DateTime CreatedOn { get; set; }
 
         /// <summary>
+        /// The owning Comment.
+        /// </summary>
+        public IComment OwningComment { get; set; }
+
+        /// <summary>
         /// References a quoted <see cref="IMessage" />
         /// </summary>
         public IMessage Quotes { get; set; }

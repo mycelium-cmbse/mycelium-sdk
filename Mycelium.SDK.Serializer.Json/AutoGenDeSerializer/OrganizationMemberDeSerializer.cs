@@ -63,7 +63,7 @@ namespace Mycelium.SDK.Serializer.Json
 
             var hasCreatedBy = false;
             var hasCreatedOn = false;
-            var hasOrganization = false;
+            var hasOwningOrganization = false;
             var hasRole = false;
             var hasUpdatedBy = false;
             var hasUpdatedOn = false;
@@ -131,13 +131,13 @@ namespace Mycelium.SDK.Serializer.Json
                     hasCreatedOn = true;
                     continue;
                 }
-                if (reader.ValueTextEquals("organization"u8))
+                if (reader.ValueTextEquals("owningOrganization"u8))
                 {
                     Utf8JsonReaderHelper.ReadNext(ref reader);
 
-                    dto.Organization = Utf8JsonReaderHelper.ReadGuid(ref reader);
+                    dto.OwningOrganization = Utf8JsonReaderHelper.ReadGuid(ref reader);
 
-                    hasOrganization = true;
+                    hasOwningOrganization = true;
                     continue;
                 }
                 if (reader.ValueTextEquals("role"u8))
@@ -212,11 +212,11 @@ namespace Mycelium.SDK.Serializer.Json
                     "OrganizationMember",
                     dto.Id);
             }
-            if (!hasOrganization)
+            if (!hasOwningOrganization)
             {
                 logger.LogDebug(
                     "The {PropertyName} JSON property was not found in {DtoType}: {Id}. The construction default is retained.",
-                    "organization",
+                    "owningOrganization",
                     "OrganizationMember",
                     dto.Id);
             }

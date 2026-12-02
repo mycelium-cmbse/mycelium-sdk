@@ -89,8 +89,8 @@ namespace Mycelium.SDK.Serializer.Json
             }
 
             writer.WriteEndArray();
-            writer.WritePropertyName("project"u8);
-            writer.WriteStringValue(dto.Project);
+            writer.WritePropertyName("owningProject"u8);
+            writer.WriteStringValue(dto.OwningProject);
             writer.WritePropertyName("respondedOn"u8);
             if (dto.RespondedOn.HasValue)
             {

@@ -39,6 +39,11 @@ namespace Mycelium.SDK.POCO
         /// organization for audit purposes.
         /// </summary>
         bool GrantReadOnlyViewForAudit { get; set; }
+
+        /// <summary>
+        /// The owning Organization.
+        /// </summary>
+        IOrganization OwningOrganization { get; set; }
     }
 }
 

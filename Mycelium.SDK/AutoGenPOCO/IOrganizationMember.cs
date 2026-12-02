@@ -27,7 +27,7 @@ namespace Mycelium.SDK.POCO
         /// <summary>
         /// References the <see cref="Organization" /> this <see cref="OrganizationMember" /> belongs to.
         /// </summary>
-        IOrganization Organization { get; set; }
+        IOrganization OwningOrganization { get; set; }
 
         /// <summary>
         /// The <see cref="OrganizationMembershipRole" /> assigned to the user within the organization.
