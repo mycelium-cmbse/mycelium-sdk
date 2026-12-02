@@ -87,12 +87,15 @@ The Fabric export applies the `Mycelium` UML profile inside `mycelium-fabric.xmi
 
 ### Relational storage of associations
 
-The generated SQL schema stores each association once, at the end the model makes eligible (`QuerySqlIsStoredThroughOpposite` in `Extensions/PropertyExtension.cs`):
+The generated SQL schema decides where each association is stored from the model (`QuerySqlIsStoredThroughOpposite` and `QuerySqlIsStoredAtBothEnds` in `Extensions/PropertyExtension.cs`):
 
-- A collection whose opposite is a navigable single-valued reference gets no link table: the opposite's column stores it.
-- The single-valued owner end of a composition is stored in the part's owner column, not in a column of the owner. That column carries a deferrable `UNIQUE` constraint, so an owner has at most one such part.
+- A collection whose opposite is a navigable single-valued reference gets no link table: the opposite's column stores it. Such a collection has no DAO parameter; its DAO reads it back from the opposite column.
+- A one-to-one composition (`FunctionalProject.policy`, `Organization.policy`) is stored at both ends, tied together by the database so the copies cannot disagree:
+  - the part keeps its owner column with its foreign key, `ON DELETE CASCADE` and deferrable `UNIQUE`, and declares a non-deferrable `UNIQUE (<owner column>, id)` in its `CREATE TABLE` — PostgreSQL refuses a foreign key pointing at a deferrable key;
+  - the owner's column is `NOT NULL` when the modeled lower bound is at least one, with the composite foreign key `(id, <owner end column>)` → `(<part owner column>, id)`, `ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED`, so owner and part can be inserted in either order and the owner's lower bound is enforced at commit;
+  - ownership triggers stay on the part's owner column only, so a part is never counted as having two owners;
+  - both DAOs write and read their own column; the consumer sets both ends in one transaction and deletes a replaced part explicitly.
 - An association with two single-valued ends that is not a composition fails generation, naming the association, because nothing in the model decides which end stores it.
-- A property stored through its opposite has no DAO parameter. Its DAO reads it back from the opposite column.
 
 ### OpenAPI-driven generation (Carter route modules)
 
