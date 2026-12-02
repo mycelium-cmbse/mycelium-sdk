@@ -434,8 +434,9 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
 
             /// <summary>
             /// Determines whether the property is stored in the column of its eligible scalar opposite rather than in a column or link table of its own:
-            /// a collection with an eligible scalar opposite, or the single-valued owner end of a composition whose part end is an eligible scalar owner
-            /// reference. The opposite's DAO writes it, and the property's own DAO reads it back from the opposite column.
+            /// a collection with an eligible scalar opposite. The opposite's DAO writes it, and the property's own DAO reads it back from the opposite
+            /// column. A single-valued end of a composition is never stored through its opposite: both of its ends are stored, see
+            /// <c>QuerySqlIsStoredAtBothEnds</c>.
             /// </summary>
             /// <returns>
             /// <see langword="true" /> when the property is stored through its eligible scalar opposite.
@@ -456,12 +457,12 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
                     return false;
                 }
 
-                if (property.QueryIsEnumerable() || property.IsComposite)
+                if (property.QueryIsEnumerable())
                 {
                     return true;
                 }
 
-                if (opposite.IsComposite)
+                if (property.IsComposite || opposite.IsComposite)
                 {
                     return false;
                 }
@@ -469,6 +470,24 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
                 throw new InvalidOperationException(
                     $"Association '{property.Association?.Describe() ?? property.XmiId}' between '{property.Describe()}' and '{opposite.Describe()}' has two single-valued ends and is not a " +
                     "composition, so the SQL schema cannot choose the end that stores it.");
+            }
+
+            /// <summary>
+            /// Determines whether the property is the single-valued owner end of a composition whose part end is an eligible scalar owner reference. Such
+            /// a composition is stored at both ends: the owner's column is tied to the part's owner column by a deferred composite foreign key, so the
+            /// schema enforces both modeled bounds of the owner's end, and its ownership is tracked through the part's owner column only.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the property is a single-valued composite end with an eligible scalar opposite.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the property is <see langword="null" />.
+            /// </exception>
+            public bool QuerySqlIsStoredAtBothEnds()
+            {
+                ArgumentNullException.ThrowIfNull(property);
+
+                return property.IsComposite && !property.QueryIsEnumerable() && property.QuerySqlScalarOpposite() is not null;
             }
 
             /// <summary>

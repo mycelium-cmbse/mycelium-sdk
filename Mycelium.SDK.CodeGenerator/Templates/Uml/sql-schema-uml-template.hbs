@@ -26,6 +26,11 @@ CREATE TABLE {{ #SQL.WriteSchemaName }}.{{Table}} (
     {{#each Columns}}
     {{Column}} uuid{{#if Required}} NOT NULL{{/if}},
     {{/each}}
+    {{#each Columns}}
+    {{#if PairKey}}
+    CONSTRAINT {{PairKey}} UNIQUE ({{Column}}, {{ #SQL.WriteIdentityColumnName }}),
+    {{/if}}
+    {{/each}}
     CONSTRAINT {{PrimaryKey}} PRIMARY KEY ({{ #SQL.WriteIdentityColumnName }})
 )
 {{> sql-maintenance}}
@@ -55,8 +60,13 @@ ALTER TABLE {{ #SQL.WriteSchemaName }}.{{owner.Table}}
 {{/each}}
 {{#each Columns}}
 ALTER TABLE {{ #SQL.WriteSchemaName }}.{{owner.Table}}
+{{#if PairedTable}}
+    ADD CONSTRAINT {{ForeignKey}} FOREIGN KEY ({{ #SQL.WriteIdentityColumnName }}, {{Column}}) REFERENCES {{ #SQL.WriteSchemaName }}.{{PairedTable}} ({{PairedColumn}}, {{ #SQL.WriteIdentityColumnName }})
+    ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED;
+{{else}}
     ADD CONSTRAINT {{ForeignKey}} FOREIGN KEY ({{Column}}) REFERENCES {{ #SQL.WriteSchemaName }}.{{TargetTable}} ({{ #SQL.WriteIdentityColumnName }})
     ON DELETE {{#if Cascade}}CASCADE{{else}}NO ACTION{{/if}} DEFERRABLE INITIALLY IMMEDIATE;
+{{/if}}
 
 {{#if Exclusive}}
 ALTER TABLE {{ #SQL.WriteSchemaName }}.{{owner.Table}}

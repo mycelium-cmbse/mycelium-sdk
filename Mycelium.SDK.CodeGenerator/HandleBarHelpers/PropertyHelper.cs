@@ -214,9 +214,6 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             handlebars.RegisterHelper("Property.QuerySqlRequiresLinkTable",
                 (_, arguments) => arguments.QuerySingle<IProperty>("{{Property.QuerySqlRequiresLinkTable}}").QuerySqlRequiresLinkTable());
 
-            handlebars.RegisterHelper("Property.QuerySqlIsStoredThroughOpposite",
-                (_, arguments) => arguments.QuerySingle<IProperty>("{{Property.QuerySqlIsStoredThroughOpposite}}").QuerySqlIsStoredThroughOpposite());
-
             handlebars.RegisterHelper("Property.QueryIsAssignedOnUpdate",
                 (_, arguments) => arguments.QuerySingle<IProperty>("{{Property.QueryIsAssignedOnUpdate}}").QueryIsAssignedOnUpdate());
 
@@ -994,10 +991,10 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         }
 
         /// <summary>
-        /// Queries the scalar opposite whose column stores a collection that has no link table, or the single-valued owner end of a composition.
+        /// Queries the scalar opposite whose column stores a collection that has no link table.
         /// </summary>
         /// <param name="property">
-        /// The collection or composition owner end stored through its scalar opposite.
+        /// The collection stored through its scalar opposite.
         /// </param>
         /// <returns>
         /// The eligible scalar opposite, which is always owned by a class.

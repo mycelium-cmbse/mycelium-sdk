@@ -65,6 +65,7 @@ WITH (
 CREATE TABLE fabric.functional_project (
     id uuid NOT NULL,
     owning_organization uuid NOT NULL,
+    policy uuid NOT NULL,
     CONSTRAINT functional_project_pkey PRIMARY KEY (id)
 )
 WITH (
@@ -77,6 +78,7 @@ WITH (
 CREATE TABLE fabric.functional_project_policy (
     id uuid NOT NULL,
     owning_project uuid NOT NULL,
+    CONSTRAINT functional_project_policy_owning_project_id_key UNIQUE (owning_project, id),
     CONSTRAINT functional_project_policy_pkey PRIMARY KEY (id)
 )
 WITH (
@@ -112,6 +114,7 @@ WITH (
 
 CREATE TABLE fabric.organization (
     id uuid NOT NULL,
+    policy uuid NOT NULL,
     CONSTRAINT organization_pkey PRIMARY KEY (id)
 )
 WITH (
@@ -149,6 +152,7 @@ WITH (
 CREATE TABLE fabric.organization_policy (
     id uuid NOT NULL,
     owning_organization uuid NOT NULL,
+    CONSTRAINT organization_policy_owning_organization_id_key UNIQUE (owning_organization, id),
     CONSTRAINT organization_policy_pkey PRIMARY KEY (id)
 )
 WITH (
@@ -344,6 +348,13 @@ ALTER TABLE fabric.functional_project
 
 CREATE INDEX functional_project_owning_organization_idx ON fabric.functional_project (owning_organization);
 
+ALTER TABLE fabric.functional_project
+    ADD CONSTRAINT functional_project_id_policy_fkey FOREIGN KEY (id, policy) REFERENCES fabric.functional_project_policy (owning_project, id)
+    ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE fabric.functional_project
+    ADD CONSTRAINT functional_project_policy_key UNIQUE (policy) DEFERRABLE INITIALLY DEFERRED;
+
 CREATE INDEX thing_functional_project_name_idx ON fabric.thing ((data ->> 'name'))
     WHERE class_kind IN ('FunctionalProject');
 
@@ -381,6 +392,13 @@ CREATE INDEX message_quotes_idx ON fabric.message (quotes);
 ALTER TABLE fabric.organization
     ADD CONSTRAINT organization_id_fkey FOREIGN KEY (id) REFERENCES fabric.auditable_thing (id)
     ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE fabric.organization
+    ADD CONSTRAINT organization_id_policy_fkey FOREIGN KEY (id, policy) REFERENCES fabric.organization_policy (owning_organization, id)
+    ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE fabric.organization
+    ADD CONSTRAINT organization_policy_key UNIQUE (policy) DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE fabric.thing
     ADD CONSTRAINT thing_organization_name_key EXCLUDE USING btree ((data ->> 'name') WITH =)

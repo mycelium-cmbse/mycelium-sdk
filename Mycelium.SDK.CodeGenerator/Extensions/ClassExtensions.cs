@@ -233,12 +233,11 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
-            /// Queries the scalar references declared directly by the class that are stored as UUID columns of its SQL table. The single-valued
-            /// owner end of a composition whose part holds an eligible scalar owner reference is stored in the part's column and is excluded.
+            /// Queries the scalar references declared directly by the class that are stored as UUID columns of its SQL table, including the owner end
+            /// of a composition stored at both ends.
             /// </summary>
             /// <returns>
-            /// The single-valued SQL reference properties not stored through their scalar opposite, in the deterministic order of
-            /// <c>QuerySqlReferenceProperties</c>.
+            /// The single-valued SQL reference properties, in the deterministic order of <c>QuerySqlReferenceProperties</c>.
             /// </returns>
             /// <exception cref="ArgumentNullException">
             /// Thrown when the class is <see langword="null" />.
@@ -313,7 +312,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
 
             /// <summary>
             /// Queries every reference of the class and its ancestors that the class's DAO writes relationally: the scalar reference columns and the
-            /// link-table collections. References stored through a scalar opposite are excluded, because the DAO of the opposite class writes them.
+            /// link-table collections. Collections stored through a scalar opposite are excluded, because the DAO of the opposite class writes them.
             /// </summary>
             /// <returns>
             /// The scalar column and link-table properties of each class of the inheritance chain, from the root down to the class; empty when the

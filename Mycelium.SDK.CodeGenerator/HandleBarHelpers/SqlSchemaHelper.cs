@@ -257,17 +257,26 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                         storageTable = table;
                         column = ClaimName(claims, $"the column of {element}", property.QuerySqlIdentifier(), ColumnScope(table));
                         var exclusive = property.IsComposite || (ownerEnd && !property.Opposite.QueryIsEnumerable());
+                        var partOwnerReference = property.QuerySqlIsStoredAtBothEnds() ? property.QuerySqlScalarOpposite() : null;
+                        var isPairedOwnerReference = ownerEnd && property.QuerySqlScalarOpposite() is { } compositeEnd && compositeEnd.QuerySqlIsStoredAtBothEnds();
 
                         columns.Add(new
                         {
                             Column = column, TargetTable = targetTable, Required = !property.QueryIsNullable(), Cascade = ownerEnd, Exclusive = exclusive,
-                            ForeignKey = ClaimName(claims, $"the foreign key of {element}", ObjectName(table, "fkey", column), ConstraintScope(table)),
+                            ForeignKey = partOwnerReference is null
+                                ? ClaimName(claims, $"the foreign key of {element}", ObjectName(table, "fkey", column), ConstraintScope(table))
+                                : ClaimName(claims, $"the composite foreign key of {element}", ObjectName(table, "fkey", IdentityColumn, column), ConstraintScope(table)),
+                            PairedTable = partOwnerReference is null ? null : tableNames[ClassIdentityPrefix + ((IClass)partOwnerReference.Owner).XmiId],
+                            PairedColumn = partOwnerReference?.QuerySqlIdentifier(),
+                            PairKey = isPairedOwnerReference
+                                ? ClaimName(claims, $"the owner and identity unique key of {element}", ObjectName(table, "key", column, IdentityColumn), SchemaScope, ConstraintScope(table))
+                                : null,
                             UniqueKey = exclusive ? ClaimName(claims, $"the unique key of {element}", ObjectName(table, "key", column), SchemaScope, ConstraintScope(table)) : null,
                             IndexName = exclusive ? null : ClaimName(claims, $"the index of {element}", ObjectName(table, "idx", column), SchemaScope)
                         });
                     }
 
-                    if (!property.IsComposite && !ownerEnd)
+                    if (property.QuerySqlIsStoredAtBothEnds() || (!property.IsComposite && !ownerEnd))
                     {
                         continue;
                     }

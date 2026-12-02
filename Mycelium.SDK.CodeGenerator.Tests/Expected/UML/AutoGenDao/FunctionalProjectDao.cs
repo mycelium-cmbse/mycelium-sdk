@@ -49,7 +49,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
                     'defines', COALESCE((SELECT jsonb_agg(opposite.id ORDER BY opposite.id) FROM fabric.ownership AS opposite WHERE opposite.owning_project = thing.id), '[]'::jsonb),
                     'involves', COALESCE((SELECT jsonb_agg(opposite.id ORDER BY opposite.id) FROM fabric.project_member AS opposite WHERE opposite.owning_project = thing.id), '[]'::jsonb),
                     'owningOrganization', functional_project.owning_organization,
-                    'policy', (SELECT opposite.id FROM fabric.functional_project_policy AS opposite WHERE opposite.owning_project = thing.id),
+                    'policy', functional_project.policy,
                     'reviews', COALESCE((SELECT jsonb_agg(opposite.id ORDER BY opposite.id) FROM fabric.review AS opposite WHERE opposite.owning_project = thing.id), '[]'::jsonb)
                 )
             FROM fabric.thing
@@ -68,9 +68,10 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
             WHERE id = @id
                 AND (updated_by) IS DISTINCT FROM (@auditable_thing_updated_by);
             UPDATE fabric.functional_project SET
-                owning_organization = @functional_project_owning_organization
+                owning_organization = @functional_project_owning_organization,
+                policy = @functional_project_policy
             WHERE id = @id
-                AND (owning_organization) IS DISTINCT FROM (@functional_project_owning_organization);
+                AND (owning_organization, policy) IS DISTINCT FROM (@functional_project_owning_organization, @functional_project_policy);
             """;
 
         /// <summary>
@@ -131,8 +132,8 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
             RETURNING (data ->> 'createdOn')::timestamptz, (data ->> 'updatedOn')::timestamptz;
             INSERT INTO fabric.auditable_thing (id, created_by, updated_by)
             VALUES (@id, @auditable_thing_created_by, @auditable_thing_updated_by);
-            INSERT INTO fabric.functional_project (id, owning_organization)
-            VALUES (@id, @functional_project_owning_organization);
+            INSERT INTO fabric.functional_project (id, owning_organization, policy)
+            VALUES (@id, @functional_project_owning_organization, @functional_project_policy);
             """;
 
         /// <summary>
@@ -230,6 +231,10 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
             command.Parameters.Add(new NpgsqlParameter("functional_project_owning_organization", NpgsqlDbType.Uuid)
             {
                 Value = dto.OwningOrganization
+            });
+            command.Parameters.Add(new NpgsqlParameter("functional_project_policy", NpgsqlDbType.Uuid)
+            {
+                Value = dto.Policy
             });
         }
     }
