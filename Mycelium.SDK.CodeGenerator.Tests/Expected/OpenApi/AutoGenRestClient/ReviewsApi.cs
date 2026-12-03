@@ -17,17 +17,48 @@ namespace Mycelium.SDK.REST
     using System;
     using System.Collections.Generic;
     using System.Net.Http;
+    using System.Text.Json;
     using System.Threading;
     using System.Threading.Tasks;
 
     using Mycelium.SDK.DTO;
+    using Mycelium.SDK.REST.Exceptions;
 
     /// <summary>
     /// Calls the Reviews operations of the Mycelium Fabric Functional Data Service.
     /// </summary>
     public partial class FunctionalDataServiceClient
     {
-        /// <inheritdoc />
+        /// <summary>
+        /// Get reviews.
+        /// </summary>
+        /// <param name="projectId">
+        /// The identifier of the project.
+        /// </param>
+        /// <param name="includeReferenced">
+        /// Adds every Thing referenced, other than by composition, by a returned Thing.
+        /// </param>
+        /// <param name="includeComposed">
+        /// Adds every Thing composed, directly or transitively, into a returned Thing.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The reviews, followed by the Things they include when an include parameter is set.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> GetReviewsAsync(Guid projectId, bool includeReferenced = false, bool includeComposed = false, CancellationToken cancellationToken = default)
         {
             var query = new QueryStringBuilder();
@@ -40,7 +71,39 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Create review.
+        /// </summary>
+        /// <remarks>
+        /// Both branches live in the Concurrent Server, so only their identifiers are held here. Refused unless the target branch is protected and every reviewer is a project member.
+        /// </remarks>
+        /// <param name="projectId">
+        /// The identifier of the project.
+        /// </param>
+        /// <param name="review">
+        /// The <see cref="Review" /> sent as the request body, with every member it carries.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The review, as a one-element array.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="review" /> is <see langword="null" />.
+        /// </exception>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found) or 409 (Conflict).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> CreateReviewAsync(Guid projectId, Review review, CancellationToken cancellationToken = default)
         {
             ThrowIfNull(review, nameof(review));
@@ -52,7 +115,39 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Get review.
+        /// </summary>
+        /// <param name="projectId">
+        /// The identifier of the project.
+        /// </param>
+        /// <param name="reviewId">
+        /// The identifier of the review.
+        /// </param>
+        /// <param name="includeReferenced">
+        /// Adds every Thing referenced, other than by composition, by a returned Thing.
+        /// </param>
+        /// <param name="includeComposed">
+        /// Adds every Thing composed, directly or transitively, into a returned Thing.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The review, followed by the Things it includes when an include parameter is set.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> GetReviewAsync(Guid projectId, Guid reviewId, bool includeReferenced = false, bool includeComposed = false, CancellationToken cancellationToken = default)
         {
             var query = new QueryStringBuilder();
@@ -65,14 +160,75 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Delete review.
+        /// </summary>
+        /// <remarks>
+        /// Composition carries the delete down to every comment thread.
+        /// </remarks>
+        /// <param name="projectId">
+        /// The identifier of the project.
+        /// </param>
+        /// <param name="reviewId">
+        /// The identifier of the review.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// A task that completes once the server has answered.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task DeleteReviewAsync(Guid projectId, Guid reviewId, CancellationToken cancellationToken = default)
         {
             using var response = await this.SendAsync(HttpMethod.Delete, $"mycelium/projects/{projectId}/reviews/{reviewId}", null, cancellationToken);
             await EnsureSuccessAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Update review.
+        /// </summary>
+        /// <remarks>
+        /// Carries the status and the reviewer set, so submitting, approving and requesting changes are all status changes. Refused unless every reviewer of an open review is a project member.
+        /// </remarks>
+        /// <param name="projectId">
+        /// The identifier of the project.
+        /// </param>
+        /// <param name="reviewId">
+        /// The identifier of the review.
+        /// </param>
+        /// <param name="review">
+        /// The <see cref="Review" /> sent as the request body, with every member it carries.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The review, as a one-element array.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="review" /> is <see langword="null" />.
+        /// </exception>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found) or 409 (Conflict).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> UpdateReviewAsync(Guid projectId, Guid reviewId, Review review, CancellationToken cancellationToken = default)
         {
             ThrowIfNull(review, nameof(review));
@@ -84,7 +240,42 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Get review comments.
+        /// </summary>
+        /// <remarks>
+        /// Replies are identified rather than nested; includeComposed brings them into the same response.
+        /// </remarks>
+        /// <param name="projectId">
+        /// The identifier of the project.
+        /// </param>
+        /// <param name="reviewId">
+        /// The identifier of the review.
+        /// </param>
+        /// <param name="includeReferenced">
+        /// Adds every Thing referenced, other than by composition, by a returned Thing.
+        /// </param>
+        /// <param name="includeComposed">
+        /// Adds every Thing composed, directly or transitively, into a returned Thing.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The comments, followed by the Things they include when an include parameter is set.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> GetReviewCommentsAsync(Guid projectId, Guid reviewId, bool includeReferenced = false, bool includeComposed = false, CancellationToken cancellationToken = default)
         {
             var query = new QueryStringBuilder();
@@ -97,7 +288,42 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Add review comment.
+        /// </summary>
+        /// <remarks>
+        /// A quote is a comment carrying the message it quotes; a reply is posted on the comment&apos;s own replies route.
+        /// </remarks>
+        /// <param name="projectId">
+        /// The identifier of the project.
+        /// </param>
+        /// <param name="reviewId">
+        /// The identifier of the review.
+        /// </param>
+        /// <param name="comment">
+        /// The <see cref="Comment" /> sent as the request body, with every member it carries.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The comment, as a one-element array.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="comment" /> is <see langword="null" />.
+        /// </exception>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> AddReviewCommentAsync(Guid projectId, Guid reviewId, Comment comment, CancellationToken cancellationToken = default)
         {
             ThrowIfNull(comment, nameof(comment));
@@ -109,14 +335,81 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Delete review comment.
+        /// </summary>
+        /// <remarks>
+        /// Composition carries the delete down to the replies.
+        /// </remarks>
+        /// <param name="projectId">
+        /// The identifier of the project.
+        /// </param>
+        /// <param name="reviewId">
+        /// The identifier of the review.
+        /// </param>
+        /// <param name="commentId">
+        /// The identifier of the comment.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// A task that completes once the server has answered.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task DeleteReviewCommentAsync(Guid projectId, Guid reviewId, Guid commentId, CancellationToken cancellationToken = default)
         {
             using var response = await this.SendAsync(HttpMethod.Delete, $"mycelium/projects/{projectId}/reviews/{reviewId}/comments/{commentId}", null, cancellationToken);
             await EnsureSuccessAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Update review comment.
+        /// </summary>
+        /// <remarks>
+        /// Resolving a comment is a status change.
+        /// </remarks>
+        /// <param name="projectId">
+        /// The identifier of the project.
+        /// </param>
+        /// <param name="reviewId">
+        /// The identifier of the review.
+        /// </param>
+        /// <param name="commentId">
+        /// The identifier of the comment.
+        /// </param>
+        /// <param name="comment">
+        /// The <see cref="Comment" /> sent as the request body, with every member it carries.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The comment, as a one-element array.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="comment" /> is <see langword="null" />.
+        /// </exception>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> UpdateReviewCommentAsync(Guid projectId, Guid reviewId, Guid commentId, Comment comment, CancellationToken cancellationToken = default)
         {
             ThrowIfNull(comment, nameof(comment));
@@ -128,7 +421,42 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Get review comment replies.
+        /// </summary>
+        /// <param name="projectId">
+        /// The identifier of the project.
+        /// </param>
+        /// <param name="reviewId">
+        /// The identifier of the review.
+        /// </param>
+        /// <param name="commentId">
+        /// The identifier of the comment.
+        /// </param>
+        /// <param name="includeReferenced">
+        /// Adds every Thing referenced, other than by composition, by a returned Thing.
+        /// </param>
+        /// <param name="includeComposed">
+        /// Adds every Thing composed, directly or transitively, into a returned Thing.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The replies, followed by the Things they include when an include parameter is set.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> GetReviewCommentRepliesAsync(Guid projectId, Guid reviewId, Guid commentId, bool includeReferenced = false, bool includeComposed = false, CancellationToken cancellationToken = default)
         {
             var query = new QueryStringBuilder();
@@ -141,7 +469,42 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Add review comment reply.
+        /// </summary>
+        /// <param name="projectId">
+        /// The identifier of the project.
+        /// </param>
+        /// <param name="reviewId">
+        /// The identifier of the review.
+        /// </param>
+        /// <param name="commentId">
+        /// The identifier of the comment.
+        /// </param>
+        /// <param name="reply">
+        /// The <see cref="Reply" /> sent as the request body, with every member it carries.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The reply, as a one-element array.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="reply" /> is <see langword="null" />.
+        /// </exception>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> AddReviewCommentReplyAsync(Guid projectId, Guid reviewId, Guid commentId, Reply reply, CancellationToken cancellationToken = default)
         {
             ThrowIfNull(reply, nameof(reply));
@@ -153,14 +516,81 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Delete review comment reply.
+        /// </summary>
+        /// <param name="projectId">
+        /// The identifier of the project.
+        /// </param>
+        /// <param name="reviewId">
+        /// The identifier of the review.
+        /// </param>
+        /// <param name="commentId">
+        /// The identifier of the comment.
+        /// </param>
+        /// <param name="replyId">
+        /// The identifier of the reply.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// A task that completes once the server has answered.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task DeleteReviewCommentReplyAsync(Guid projectId, Guid reviewId, Guid commentId, Guid replyId, CancellationToken cancellationToken = default)
         {
             using var response = await this.SendAsync(HttpMethod.Delete, $"mycelium/projects/{projectId}/reviews/{reviewId}/comments/{commentId}/replies/{replyId}", null, cancellationToken);
             await EnsureSuccessAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Update review comment reply.
+        /// </summary>
+        /// <param name="projectId">
+        /// The identifier of the project.
+        /// </param>
+        /// <param name="reviewId">
+        /// The identifier of the review.
+        /// </param>
+        /// <param name="commentId">
+        /// The identifier of the comment.
+        /// </param>
+        /// <param name="replyId">
+        /// The identifier of the reply.
+        /// </param>
+        /// <param name="reply">
+        /// The <see cref="Reply" /> sent as the request body, with every member it carries.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The reply, as a one-element array.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="reply" /> is <see langword="null" />.
+        /// </exception>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> UpdateReviewCommentReplyAsync(Guid projectId, Guid reviewId, Guid commentId, Guid replyId, Reply reply, CancellationToken cancellationToken = default)
         {
             ThrowIfNull(reply, nameof(reply));

@@ -17,17 +17,39 @@ namespace Mycelium.SDK.REST
     using System;
     using System.Collections.Generic;
     using System.Net.Http;
+    using System.Text.Json;
     using System.Threading;
     using System.Threading.Tasks;
 
     using Mycelium.SDK.DTO;
+    using Mycelium.SDK.REST.Exceptions;
 
     /// <summary>
     /// Calls the Session operations of the Mycelium Fabric Functional Data Service.
     /// </summary>
     public partial class FunctionalDataServiceClient
     {
-        /// <inheritdoc />
+        /// <summary>
+        /// Get session.
+        /// </summary>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The session.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success.
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<FunctionalDataServiceSession> GetSessionAsync(CancellationToken cancellationToken = default)
         {
             using var response = await this.SendAsync(HttpMethod.Get, "mycelium/session", null, cancellationToken);

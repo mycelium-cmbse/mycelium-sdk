@@ -17,17 +17,45 @@ namespace Mycelium.SDK.REST
     using System;
     using System.Collections.Generic;
     using System.Net.Http;
+    using System.Text.Json;
     using System.Threading;
     using System.Threading.Tasks;
 
     using Mycelium.SDK.DTO;
+    using Mycelium.SDK.REST.Exceptions;
 
     /// <summary>
     /// Calls the Users operations of the Mycelium Fabric Functional Data Service.
     /// </summary>
     public partial class FunctionalDataServiceClient
     {
-        /// <inheritdoc />
+        /// <summary>
+        /// Get users.
+        /// </summary>
+        /// <param name="includeReferenced">
+        /// Adds every Thing referenced, other than by composition, by a returned Thing.
+        /// </param>
+        /// <param name="includeComposed">
+        /// Adds every Thing composed, directly or transitively, into a returned Thing.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The users, followed by the Things they include when an include parameter is set.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success.
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> GetUsersAsync(bool includeReferenced = false, bool includeComposed = false, CancellationToken cancellationToken = default)
         {
             var query = new QueryStringBuilder();
@@ -40,7 +68,36 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Create user.
+        /// </summary>
+        /// <remarks>
+        /// The body holds the user, their personal organization, its policy and the user&apos;s administrator membership of it, linked by client-assigned identifiers, and is created in one transaction.
+        /// </remarks>
+        /// <param name="things">
+        /// The <see cref="IThing" /> elements sent as the request body.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The created user, organization, policy and membership.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="things" /> is <see langword="null" />.
+        /// </exception>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success.
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> CreateUserAsync(IReadOnlyList<IThing> things, CancellationToken cancellationToken = default)
         {
             ThrowIfNull(things, nameof(things));
@@ -52,7 +109,36 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Get user.
+        /// </summary>
+        /// <param name="userId">
+        /// The identifier of the user.
+        /// </param>
+        /// <param name="includeReferenced">
+        /// Adds every Thing referenced, other than by composition, by a returned Thing.
+        /// </param>
+        /// <param name="includeComposed">
+        /// Adds every Thing composed, directly or transitively, into a returned Thing.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The user, followed by the Things it includes when an include parameter is set.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> GetUserAsync(Guid userId, bool includeReferenced = false, bool includeComposed = false, CancellationToken cancellationToken = default)
         {
             var query = new QueryStringBuilder();
@@ -65,14 +151,69 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Delete user.
+        /// </summary>
+        /// <remarks>
+        /// Removes the identity from Keycloak and marks the user Deleted, keeping the record for the things that reference it. Refused when the user is the last administrator of an organization.
+        /// </remarks>
+        /// <param name="userId">
+        /// The identifier of the user.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// A task that completes once the server has answered.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken = default)
         {
             using var response = await this.SendAsync(HttpMethod.Delete, $"mycelium/users/{userId}", null, cancellationToken);
             await EnsureSuccessAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Update user.
+        /// </summary>
+        /// <remarks>
+        /// Limited to the user name, the preferences and the platform status, because Keycloak owns the mail and the identifier.
+        /// </remarks>
+        /// <param name="userId">
+        /// The identifier of the user.
+        /// </param>
+        /// <param name="user">
+        /// The <see cref="User" /> sent as the request body, with every member it carries.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The user, as a one-element array.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="user" /> is <see langword="null" />.
+        /// </exception>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> UpdateUserAsync(Guid userId, User user, CancellationToken cancellationToken = default)
         {
             ThrowIfNull(user, nameof(user));
@@ -84,7 +225,39 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Get user projects.
+        /// </summary>
+        /// <remarks>
+        /// The projects the user is a member of, which is narrower than what visibility would let them open.
+        /// </remarks>
+        /// <param name="userId">
+        /// The identifier of the user.
+        /// </param>
+        /// <param name="includeReferenced">
+        /// Adds every Thing referenced, other than by composition, by a returned Thing.
+        /// </param>
+        /// <param name="includeComposed">
+        /// Adds every Thing composed, directly or transitively, into a returned Thing.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The functional projects, followed by the Things they include when an include parameter is set.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> GetUserProjectsAsync(Guid userId, bool includeReferenced = false, bool includeComposed = false, CancellationToken cancellationToken = default)
         {
             var query = new QueryStringBuilder();

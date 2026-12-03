@@ -17,17 +17,48 @@ namespace Mycelium.SDK.REST
     using System;
     using System.Collections.Generic;
     using System.Net.Http;
+    using System.Text.Json;
     using System.Threading;
     using System.Threading.Tasks;
 
     using Mycelium.SDK.DTO;
+    using Mycelium.SDK.REST.Exceptions;
 
     /// <summary>
     /// Calls the Invitations operations of the Mycelium Fabric Functional Data Service.
     /// </summary>
     public partial class FunctionalDataServiceClient
     {
-        /// <inheritdoc />
+        /// <summary>
+        /// Get invitations.
+        /// </summary>
+        /// <remarks>
+        /// The invitations addressed to the requesting user that can still be answered, of both kinds: those Pending whose expiresOn has not passed. Expiry is judged by the server, so an expired invitation never appears.
+        /// </remarks>
+        /// <param name="includeReferenced">
+        /// Adds every Thing referenced, other than by composition, by a returned Thing.
+        /// </param>
+        /// <param name="includeComposed">
+        /// Adds every Thing composed, directly or transitively, into a returned Thing.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The unexpired pending invitations, followed by the Things they include when an include parameter is set.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success.
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> GetInvitationsAsync(bool includeReferenced = false, bool includeComposed = false, CancellationToken cancellationToken = default)
         {
             var query = new QueryStringBuilder();
@@ -40,14 +71,63 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Revoke invitation.
+        /// </summary>
+        /// <remarks>
+        /// Marks the invitation Revoked and keeps the record. Limited to its sender and the administrators of the organization or project it targets, and refused once it is no longer pending.
+        /// </remarks>
+        /// <param name="invitationId">
+        /// The identifier of the invitation.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// A task that completes once the server has answered.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found) or 409 (Conflict).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task RevokeInvitationAsync(Guid invitationId, CancellationToken cancellationToken = default)
         {
             using var response = await this.SendAsync(HttpMethod.Delete, $"mycelium/invitations/{invitationId}", null, cancellationToken);
             await EnsureSuccessAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Accept invitation.
+        /// </summary>
+        /// <remarks>
+        /// Creates the organization or project membership the invitation describes and marks it Accepted. Limited to its invitee, and refused once it has expired or is no longer pending.
+        /// </remarks>
+        /// <param name="invitationId">
+        /// The identifier of the invitation.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The accepted invitation, followed by the membership it created.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found) or 409 (Conflict).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> AcceptInvitationAsync(Guid invitationId, CancellationToken cancellationToken = default)
         {
             using var response = await this.SendAsync(HttpMethod.Post, $"mycelium/invitations/{invitationId}/accept", null, cancellationToken);
@@ -56,7 +136,33 @@ namespace Mycelium.SDK.REST
             return await this.ReadDataTransferObjectsAsync(response, cancellationToken);
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Decline invitation.
+        /// </summary>
+        /// <remarks>
+        /// Marks the invitation Declined. Limited to its invitee, and refused once it has expired or is no longer pending.
+        /// </remarks>
+        /// <param name="invitationId">
+        /// The identifier of the invitation.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// The token that cancels the request.
+        /// </param>
+        /// <returns>
+        /// The declined invitation, as a one-element array.
+        /// </returns>
+        /// <exception cref="FunctionalDataServiceException">
+        /// Thrown when the server answers with a status code that is not a success, such as 404 (Not Found) or 409 (Conflict).
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the server cannot be reached.
+        /// </exception>
+        /// <exception cref="JsonException">
+        /// Thrown when the response is not the JSON the operation declares.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown when <paramref name="cancellationToken" /> is cancelled.
+        /// </exception>
         public async Task<IReadOnlyList<IThing>> DeclineInvitationAsync(Guid invitationId, CancellationToken cancellationToken = default)
         {
             using var response = await this.SendAsync(HttpMethod.Post, $"mycelium/invitations/{invitationId}/decline", null, cancellationToken);
