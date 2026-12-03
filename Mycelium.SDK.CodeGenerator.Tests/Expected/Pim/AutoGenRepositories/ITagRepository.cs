@@ -12,7 +12,7 @@
 // --------THIS IS AN AUTOMATICALLY GENERATED FILE. ANY MANUAL CHANGES WILL BE OVERWRITTEN!--------
 // ------------------------------------------------------------------------------------------------
 
-namespace Mycelium.Fabric.ConcurrentServer.Persistence.Repositories
+namespace Mycelium.Fabric.ConcurrentServer.Persistence.Pim
 {
     using System.CodeDom.Compiler;
 

@@ -12,7 +12,7 @@
 // --------THIS IS AN AUTOMATICALLY GENERATED FILE. ANY MANUAL CHANGES WILL BE OVERWRITTEN!--------
 // ------------------------------------------------------------------------------------------------
 
-namespace Mycelium.Fabric.ConcurrentServer.Persistence.Dao
+namespace Mycelium.Fabric.ConcurrentServer.Persistence.Core
 {
     using System;
     using System.CodeDom.Compiler;
