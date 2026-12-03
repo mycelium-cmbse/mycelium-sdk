@@ -37,62 +37,7 @@ namespace Mycelium.SDK.REST
     {
         {{ #each this as | group | ~}}
             {{ #each group as | operation | ~}}
-                /// <summary>
-                /// {{ Operation.WriteXmlSummary operation }}
-                /// </summary>
-                {{ #if (Operation.QueryHasDescription operation) ~}}
-                    /// <remarks>
-                    /// {{ Operation.WriteXmlDescription operation }}
-                    /// </remarks>
-                {{ /if ~}}
-                {{ #each (Operation.QueryPathParameters operation) as | parameter | ~}}
-                    /// <param name="{{ Parameter.WriteName parameter }}">
-                    /// {{ Parameter.WriteXmlDocumentation parameter }}
-                    /// </param>
-                {{ /each ~}}
-                {{ #if (Operation.QueryHasRequestBody operation) ~}}
-                    /// <param name="{{ Operation.WriteRequestBodyName operation }}">
-                    {{ #if (Operation.QueryRequestBodyIsCollection operation) ~}}
-                        /// The <see cref="{{ Operation.WriteRequestBodyTypeName operation }}" /> elements sent as the request body.
-                    {{ else ~}}
-                        /// The <see cref="{{ Operation.WriteRequestBodyTypeName operation }}" /> sent as the request body, with every member it carries.
-                    {{ /if ~}}
-                    /// </param>
-                {{ /if ~}}
-                {{ #each (Operation.QueryQueryParameters operation) as | parameter | ~}}
-                    /// <param name="{{ Parameter.WriteName parameter }}">
-                    /// {{ Parameter.WriteXmlDocumentation parameter }}
-                    /// </param>
-                {{ /each ~}}
-                /// <param name="cancellationToken">
-                /// The token that cancels the request.
-                /// </param>
-                /// <returns>
-                {{ #if (Operation.QueryReturnsNothing operation) ~}}
-                    /// A task that completes once the server has answered.
-                {{ else ~}}
-                    /// {{ Operation.WriteXmlResponseDocumentation operation }}
-                {{ /if ~}}
-                /// </returns>
-                {{ #if (Operation.QueryHasRequestBody operation) ~}}
-                    /// <exception cref="ArgumentNullException">
-                    /// Thrown when <paramref name="{{ Operation.WriteRequestBodyName operation }}" /> is <see langword="null" />.
-                    /// </exception>
-                {{ /if ~}}
-                /// <exception cref="FunctionalDataServiceException">
-                /// Thrown when the server answers with a status code that is not a success{{ #if (Operation.QueryErrorStatusCodes operation) }}, such as {{ Operation.WriteErrorStatusCodes operation }}{{ /if }}.
-                /// </exception>
-                /// <exception cref="HttpRequestException">
-                /// Thrown when the server cannot be reached.
-                /// </exception>
-                {{ #unless (Operation.QueryReturnsNothing operation) ~}}
-                    /// <exception cref="JsonException">
-                    /// Thrown when the response is not the JSON the operation declares.
-                    /// </exception>
-                {{ /unless ~}}
-                /// <exception cref="OperationCanceledException">
-                /// Thrown when <paramref name="cancellationToken" /> is cancelled.
-                /// </exception>
+                {{> rest-client-documentation-partial-template operation }}
                 {{> rest-client-return-type-partial-template operation }} {{ Operation.WriteMethodName operation }}({{> rest-client-parameters-partial-template operation }});
                 {{ #unless @last }}
 

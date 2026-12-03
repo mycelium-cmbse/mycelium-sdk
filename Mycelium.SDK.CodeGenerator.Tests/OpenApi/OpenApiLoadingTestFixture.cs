@@ -55,7 +55,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.OpenApi
                 Assert.That(readResult.Diagnostic.SpecificationVersion, Is.EqualTo(OpenApiSpecVersion.OpenApi3_1));
                 Assert.That(readResult.Document, Is.Not.Null);
                 Assert.That(readResult.Document.Info.Title, Is.EqualTo("Mycelium Fabric — Functional Data Service API"));
-                Assert.That(readResult.Document.Info.Version, Is.EqualTo("0.4.0"));
+                Assert.That(readResult.Document.Info.Version, Is.EqualTo("0.4.1"));
             }
         }
 

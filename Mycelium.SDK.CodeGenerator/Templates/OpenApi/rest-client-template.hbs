@@ -17,10 +17,12 @@ namespace Mycelium.SDK.REST
     using System;
     using System.Collections.Generic;
     using System.Net.Http;
+    using System.Text.Json;
     using System.Threading;
     using System.Threading.Tasks;
 
     using Mycelium.SDK.DTO;
+    using Mycelium.SDK.REST.Exceptions;
 
     /// <summary>
     /// Calls the {{ Tag.WriteXmlName this.Key }} operations of the Mycelium Fabric Functional Data Service.
@@ -28,7 +30,7 @@ namespace Mycelium.SDK.REST
     public partial class FunctionalDataServiceClient
     {
         {{ #each this as | operation | ~}}
-            /// <inheritdoc />
+            {{> rest-client-documentation-partial-template operation }}
             public async {{> rest-client-return-type-partial-template operation }} {{ Operation.WriteMethodName operation }}({{> rest-client-parameters-partial-template operation }})
             {
                 {{ #if (Operation.QueryHasRequestBody operation) ~}}

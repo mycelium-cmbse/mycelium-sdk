@@ -48,6 +48,12 @@ namespace Mycelium.SDK.CodeGenerator.Generators.OpenApiHandleBarsGenerators
         private const string ParametersPartialTemplateName = "rest-client-parameters-partial-template";
 
         /// <summary>
+        /// The registered Handlebars partial-template name used for the XML documentation of a client method,
+        /// shared by the interface and the client class so that both carry the complete documentation.
+        /// </summary>
+        private const string DocumentationPartialTemplateName = "rest-client-documentation-partial-template";
+
+        /// <summary>
         /// The file name of the generated client interface.
         /// </summary>
         private const string InterfaceFileName = "IFunctionalDataServiceClient.cs";
@@ -202,6 +208,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.OpenApiHandleBarsGenerators
         {
             this.RegisterPartialTemplate(ReturnTypePartialTemplateName);
             this.RegisterPartialTemplate(ParametersPartialTemplateName);
+            this.RegisterPartialTemplate(DocumentationPartialTemplateName);
             this.RegisterTemplate(ClientTemplateName);
             this.RegisterTemplate(InterfaceTemplateName);
         }

@@ -21,7 +21,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.OpenApi
     /// exists in the SDK.
     /// </summary>
     /// <remarks>
-    /// The two arrive in separate packages. Only the class names are compared: ICD 0.4.0 is aligned with a
+    /// The two arrive in separate packages. Only the class names are compared: ICD 0.4.1 is aligned with a
     /// later Fabric model than the one the SDK is generated from, and their properties differ until the
     /// model package is bumped.
     /// </remarks>

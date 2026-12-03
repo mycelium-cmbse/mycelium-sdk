@@ -127,6 +127,9 @@
         <None Update="Templates\OpenApi\Partials\rest-client-parameters-partial-template.hbs">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
+        <None Update="Templates\OpenApi\Partials\rest-client-documentation-partial-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
         <None Update="Templates\Pim\service-interface-template.hbs">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
