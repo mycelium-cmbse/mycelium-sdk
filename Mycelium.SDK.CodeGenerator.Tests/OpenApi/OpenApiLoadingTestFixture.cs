@@ -17,6 +17,8 @@ namespace Mycelium.SDK.CodeGenerator.Tests.OpenApi
     {
         private const string SystemsModelingApiFileName = "ptc-25-02-30.json";
 
+        private const string FunctionalDataServiceApiFileName = "mycelium-functional-data-service.openapi.json";
+
         private static string ResourcesDirectory => Path.Combine(AppContext.BaseDirectory, "Resources");
 
         [Test]
@@ -39,6 +41,29 @@ namespace Mycelium.SDK.CodeGenerator.Tests.OpenApi
                 Assert.That(readResult.Document.Info.Title, Is.EqualTo("Systems Modeling API and Services"));
                 Assert.That(readResult.Document.Info.Version, Is.EqualTo("1.0"));
             }
+        }
+
+        [Test]
+        public async Task VerifyThatTheFunctionalDataServiceResourceIsReadCleanly()
+        {
+            var readResult = await ReadAsync(FunctionalDataServiceApiFileName);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(readResult.Diagnostic.Errors, Is.Empty);
+                Assert.That(readResult.Diagnostic.Warnings, Is.Empty);
+                Assert.That(readResult.Diagnostic.SpecificationVersion, Is.EqualTo(OpenApiSpecVersion.OpenApi3_1));
+                Assert.That(readResult.Document, Is.Not.Null);
+                Assert.That(readResult.Document.Info.Title, Is.EqualTo("Mycelium Fabric — Functional Data Service API"));
+                Assert.That(readResult.Document.Info.Version, Is.EqualTo("0.4.1"));
+            }
+        }
+
+        internal static async Task<OpenApiDocument> ReadFunctionalDataServiceApiAsync()
+        {
+            var readResult = await ReadAsync(FunctionalDataServiceApiFileName);
+
+            return readResult.Document;
         }
 
         internal static async Task<OpenApiDocument> ReadSystemsModelingApiAsync()

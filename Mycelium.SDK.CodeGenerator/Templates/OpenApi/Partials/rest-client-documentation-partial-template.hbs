@@ -1,0 +1,56 @@
+/// <summary>
+/// {{ Operation.WriteXmlSummary this }}
+/// </summary>
+{{ #if (Operation.QueryHasDescription this) ~}}
+    /// <remarks>
+    /// {{ Operation.WriteXmlDescription this }}
+    /// </remarks>
+{{ /if ~}}
+{{ #each (Operation.QueryPathParameters this) as | parameter | ~}}
+    /// <param name="{{ Parameter.WriteName parameter }}">
+    /// {{ Parameter.WriteXmlDocumentation parameter }}
+    /// </param>
+{{ /each ~}}
+{{ #if (Operation.QueryHasRequestBody this) ~}}
+    /// <param name="{{ Operation.WriteRequestBodyName this }}">
+    {{ #if (Operation.QueryRequestBodyIsCollection this) ~}}
+        /// The <see cref="{{ Operation.WriteRequestBodyTypeName this }}" /> elements sent as the request body.
+    {{ else ~}}
+        /// The <see cref="{{ Operation.WriteRequestBodyTypeName this }}" /> sent as the request body, with every member it carries.
+    {{ /if ~}}
+    /// </param>
+{{ /if ~}}
+{{ #each (Operation.QueryQueryParameters this) as | parameter | ~}}
+    /// <param name="{{ Parameter.WriteName parameter }}">
+    /// {{ Parameter.WriteXmlDocumentation parameter }}
+    /// </param>
+{{ /each ~}}
+/// <param name="cancellationToken">
+/// The token that cancels the request.
+/// </param>
+/// <returns>
+{{ #if (Operation.QueryReturnsNothing this) ~}}
+    /// A task that completes once the server has answered.
+{{ else ~}}
+    /// {{ Operation.WriteXmlResponseDocumentation this }}
+{{ /if ~}}
+/// </returns>
+{{ #if (Operation.QueryHasRequestBody this) ~}}
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="{{ Operation.WriteRequestBodyName this }}" /> is <see langword="null" />.
+    /// </exception>
+{{ /if ~}}
+/// <exception cref="FunctionalDataServiceException">
+/// Thrown when the server answers with a status code that is not a success{{ #if (Operation.QueryErrorStatusCodes this) }}, such as {{ Operation.WriteErrorStatusCodes this }}{{ /if }}.
+/// </exception>
+/// <exception cref="HttpRequestException">
+/// Thrown when the server cannot be reached.
+/// </exception>
+{{ #unless (Operation.QueryReturnsNothing this) ~}}
+    /// <exception cref="JsonException">
+    /// Thrown when the response is not the JSON the operation declares.
+    /// </exception>
+{{ /unless ~}}
+/// <exception cref="OperationCanceledException">
+/// Thrown when <paramref name="cancellationToken" /> is cancelled.
+/// </exception>

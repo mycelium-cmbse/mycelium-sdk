@@ -28,6 +28,7 @@
         <PackageVersion Include="Microsoft.OpenApi" Version="3.11.0" />
         <PackageVersion Include="Microsoft.Sbom.Targets" Version="4.1.13" />
         <PackageVersion Include="Mycelium.Model.CommonPrimitives" Version="0.5.0" />
+        <PackageVersion Include="Mycelium.ICD.FunctionalDataService" Version="0.4.1" />
         <PackageVersion Include="Moq" Version="4.21.0" />
         <PackageVersion Include="Mycelium.Model.Fabric" Version="0.5.0" />
         <PackageVersion Include="NUnit" Version="5.0.0" />

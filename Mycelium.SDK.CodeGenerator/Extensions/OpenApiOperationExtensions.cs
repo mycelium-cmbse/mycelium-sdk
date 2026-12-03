@@ -9,15 +9,43 @@
 
 namespace Mycelium.SDK.CodeGenerator.Extensions
 {
+    using System.Text.Json;
+
     using Humanizer;
 
     using Microsoft.OpenApi;
 
     /// <summary>
-    /// Provides Mycelium-specific queries for the OpenAPI operations that back a Carter route.
+    /// Provides Mycelium-specific queries for the OpenAPI operations that back a Carter route or a client
+    /// method.
     /// </summary>
     public static class OpenApiOperationExtensions
     {
+        /// <summary>
+        /// The extension that marks an operation served to the infrastructure rather than to a client.
+        /// </summary>
+        private const string InternalExtensionName = "x-internal";
+
+        /// <summary>
+        /// The suffix appended to the name of every asynchronous client method.
+        /// </summary>
+        private const string AsyncMethodSuffix = "Async";
+
+        /// <summary>
+        /// The first digit shared by every success status code.
+        /// </summary>
+        private const string SuccessStatusCodePrefix = "2";
+
+        /// <summary>
+        /// The key of the response that stands for every undeclared status code.
+        /// </summary>
+        private const string DefaultResponseKey = "default";
+
+        /// <summary>
+        /// The only media type the client sends and reads.
+        /// </summary>
+        private const string JsonMediaType = "application/json";
+
         /// <summary>
         /// The order in which HTTP methods are emitted for a single path.
         /// </summary>
@@ -190,6 +218,357 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
+            /// Queries whether an operation is served to the infrastructure in front of the server rather
+            /// than to a client.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the operation is marked <c>x-internal: true</c>.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            public bool QueryIsInternal()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                return searchResult.Operation?.Extensions is { } extensions
+                       && extensions.TryGetValue(InternalExtensionName, out var extension)
+                       && extension is JsonNodeExtension { Node: { } node }
+                       && node.GetValueKind() == JsonValueKind.True;
+            }
+
+            /// <summary>
+            /// Queries the name of the client method that calls an operation.
+            /// </summary>
+            /// <returns>
+            /// The method name - for example <c>GetProjectsAsync</c> for the <c>getProjects</c> operation.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation has no identifier.
+            /// </exception>
+            /// <exception cref="ArgumentException">
+            /// Thrown when the operation identifier cannot be represented as a legal C# identifier.
+            /// </exception>
+            public string QueryMethodName()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                return $"{searchResult.QueryHandlerName()}{AsyncMethodSuffix}";
+            }
+
+            /// <summary>
+            /// Queries the path a client requests an operation at, relative to the address of the server.
+            /// </summary>
+            /// <returns>
+            /// The path without its leading slash, each placeholder naming the C# identifier of its
+            /// parameter so that the path is a valid interpolated string.
+            /// </returns>
+            /// <remarks>
+            /// The path is relative so that it resolves beneath a server address that carries a path of its
+            /// own, as a gateway prefix does.
+            /// </remarks>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation has no path, or has a parameter that is neither in its path nor in
+            /// its query.
+            /// </exception>
+            public string QueryRequestPath()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                var requestPath = searchResult.QueryPath().TrimStart('/');
+
+                foreach (var parameter in searchResult.QueryPathParameters())
+                {
+                    requestPath = requestPath.Replace($"{{{parameter.Name}}}", $"{{{parameter.QueryIdentifier()}}}", StringComparison.Ordinal);
+                }
+
+                return requestPath;
+            }
+
+            /// <summary>
+            /// Queries the parameters an operation takes in its path.
+            /// </summary>
+            /// <returns>
+            /// The path parameters, in declaration order.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation has a parameter that is neither in its path nor in its query.
+            /// </exception>
+            public IReadOnlyList<IOpenApiParameter> QueryPathParameters()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                return QueryParameters(searchResult, ParameterLocation.Path);
+            }
+
+            /// <summary>
+            /// Queries the parameters an operation takes in its query.
+            /// </summary>
+            /// <returns>
+            /// The query parameters, in declaration order.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation has a parameter that is neither in its path nor in its query.
+            /// </exception>
+            public IReadOnlyList<IOpenApiParameter> QueryQueryParameters()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                return QueryParameters(searchResult, ParameterLocation.Query);
+            }
+
+            /// <summary>
+            /// Queries whether an operation takes a request body.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the operation declares a request body.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            public bool QueryHasRequestBody()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                return searchResult.Operation?.RequestBody != null;
+            }
+
+            /// <summary>
+            /// Queries whether the request body of an operation is a collection.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the request body is an array.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation has no request body, an optional one, or one that is not JSON.
+            /// </exception>
+            public bool QueryRequestBodyIsCollection()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                return QueryRequestBodySchema(searchResult).QueryIsCollection();
+            }
+
+            /// <summary>
+            /// Queries the C# type of the request body of an operation, or of each of its elements when it
+            /// is a collection.
+            /// </summary>
+            /// <returns>
+            /// The data transfer object type - for example <c>Organization</c>, which a partial
+            /// <c>OrganizationPatch</c> is sent as, or <c>IThing</c> for the union of every data transfer
+            /// object.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation has no request body, an optional one, one that is not JSON, or
+            /// one that is not typed by data transfer objects.
+            /// </exception>
+            public string QueryRequestBodyTypeName()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                return QueryElementSchema(QueryRequestBodySchema(searchResult)).QueryDataTransferObjectTypeName();
+            }
+
+            /// <summary>
+            /// Queries the C# identifier of the parameter that carries the request body of an operation.
+            /// </summary>
+            /// <returns>
+            /// The camel-cased name of the data transfer object, pluralized for a collection - for example
+            /// <c>organization</c>, <c>branchProtectionRules</c> or <c>things</c>.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation has no request body, an optional one, one that is not JSON, or
+            /// one that is not typed by data transfer objects.
+            /// </exception>
+            /// <exception cref="ArgumentException">
+            /// Thrown when the name cannot be represented as a legal C# identifier.
+            /// </exception>
+            public string QueryRequestBodyName()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                var schema = QueryRequestBodySchema(searchResult);
+                var elementSchema = QueryElementSchema(schema);
+
+                var elementName = elementSchema.QueryIsDiscriminatedUnion()
+                    ? elementSchema.QueryReferenceId()
+                    : elementSchema.QueryClassName();
+
+                if (string.IsNullOrWhiteSpace(elementName))
+                {
+                    throw new InvalidOperationException($"Operation '{searchResult.Describe()}' has a request body that is not typed by data transfer objects.");
+                }
+
+                return ReservedCSharpNameMapper.Map(schema.QueryIsCollection() ? elementName.Pluralize().Camelize() : elementName.Camelize());
+            }
+
+            /// <summary>
+            /// Queries whether an operation answers without content.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the success response of the operation declares no content.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation does not declare exactly one success response.
+            /// </exception>
+            public bool QueryReturnsNothing()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                return QuerySuccessResponse(searchResult).Content is not { Count: > 0 };
+            }
+
+            /// <summary>
+            /// Queries whether an operation answers with a collection of data transfer objects.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the success response is an array of the union of every data
+            /// transfer object.
+            /// </returns>
+            /// <remarks>
+            /// The union, rather than the class an operation is about, is what a client reads: the include
+            /// parameters add the referenced and composed objects of other classes to the same array.
+            /// </remarks>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation does not declare exactly one success response, or declares one
+            /// that is not JSON.
+            /// </exception>
+            public bool QueryReturnsDataTransferObjects()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                if (searchResult.QueryReturnsNothing())
+                {
+                    return false;
+                }
+
+                var schema = QueryResponseSchema(searchResult);
+
+                return schema.QueryIsCollection() && schema.Items.QueryIsDiscriminatedUnion();
+            }
+
+            /// <summary>
+            /// Queries the C# type of each data transfer object an operation answers with.
+            /// </summary>
+            /// <returns>
+            /// The interface of the union of every data transfer object - <c>IThing</c>.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation does not answer with a collection of data transfer objects.
+            /// </exception>
+            public string QueryResponseTypeName()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                if (!searchResult.QueryReturnsDataTransferObjects())
+                {
+                    throw new InvalidOperationException($"Operation '{searchResult.Describe()}' does not answer with a collection of data transfer objects.");
+                }
+
+                return QueryResponseSchema(searchResult).Items.QueryDataTransferObjectTypeName();
+            }
+
+            /// <summary>
+            /// Queries the name of the component schema of a response that is not made of data transfer
+            /// objects.
+            /// </summary>
+            /// <returns>
+            /// The component name - for example <c>Session</c> - which the reviewed table of the template
+            /// maps onto its hand-written C# type.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the success response is anything other than a single referenced schema that is
+            /// not a data transfer object.
+            /// </exception>
+            public string QueryResponseSchemaName()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                var schema = searchResult.QueryReturnsNothing() ? null : QueryResponseSchema(searchResult);
+
+                if (schema is null || schema.QueryIsCollection() || schema.QueryIsDiscriminatedUnion() || schema.QueryClassName() != null || schema.QueryReferenceId() is not { } schemaName)
+                {
+                    throw new InvalidOperationException($"Operation '{searchResult.Describe()}' answers with a response the client cannot read: only nothing, an array of data transfer objects or a single referenced schema that is not a data transfer object are read.");
+                }
+
+                return schemaName;
+            }
+
+            /// <summary>
+            /// Queries the documentation of the success response of an operation.
+            /// </summary>
+            /// <returns>
+            /// The description of the success response, or <see langword="null" /> when it carries none.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation does not declare exactly one success response.
+            /// </exception>
+            public string QueryResponseDocumentation()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                var description = QuerySuccessResponse(searchResult).Description;
+
+                return string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+            }
+
+            /// <summary>
+            /// Queries the error status codes an operation declares.
+            /// </summary>
+            /// <returns>
+            /// The status codes that are neither a success nor the default response, in ascending order.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            public IReadOnlyList<string> QueryErrorStatusCodes()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                return (searchResult.Operation?.Responses?.Keys.AsEnumerable() ?? [])
+                    .Where(statusCode => !statusCode.StartsWith(SuccessStatusCodePrefix, StringComparison.Ordinal))
+                    .Where(statusCode => !string.Equals(statusCode, DefaultResponseKey, StringComparison.Ordinal))
+                    .OrderBy(statusCode => statusCode, StringComparer.Ordinal)
+                    .ToArray();
+            }
+
+            /// <summary>
             /// Returns a readable description of an operation for use in error messages.
             /// </summary>
             /// <returns>
@@ -240,5 +619,142 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
                 .Select(parameter => parameter.Name)
                 .Where(name => !string.IsNullOrWhiteSpace(name));
         }
+
+        /// <summary>
+        /// Queries the parameters an operation takes in one location.
+        /// </summary>
+        /// <param name="searchResult">
+        /// The operation whose parameters are queried.
+        /// </param>
+        /// <param name="location">
+        /// The location of the parameters.
+        /// </param>
+        /// <returns>
+        /// The parameters in that location, in declaration order.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the operation has a parameter that is neither in its path nor in its query, which a
+        /// client does not send.
+        /// </exception>
+        private static IOpenApiParameter[] QueryParameters(SearchResult searchResult, ParameterLocation location)
+        {
+            var parameters = searchResult.Operation?.Parameters ?? [];
+
+            if (parameters.FirstOrDefault(parameter => parameter.In is not (ParameterLocation.Path or ParameterLocation.Query)) is { } unsupportedParameter)
+            {
+                throw new InvalidOperationException($"Operation '{searchResult.Describe()}' takes parameter '{unsupportedParameter.Name}' in its {unsupportedParameter.In}, which the client does not send.");
+            }
+
+            return parameters.Where(parameter => parameter.In == location).ToArray();
+        }
+
+        /// <summary>
+        /// Queries the schema of the request body of an operation.
+        /// </summary>
+        /// <param name="searchResult">
+        /// The operation whose request body is queried.
+        /// </param>
+        /// <returns>
+        /// The schema of the JSON request body.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the operation has no request body, an optional one, or one that is not JSON.
+        /// </exception>
+        private static IOpenApiSchema QueryRequestBodySchema(SearchResult searchResult)
+        {
+            var requestBody = searchResult.Operation?.RequestBody
+                              ?? throw new InvalidOperationException($"Operation '{searchResult.Describe()}' has no request body.");
+
+            if (!requestBody.Required)
+            {
+                throw new InvalidOperationException($"Operation '{searchResult.Describe()}' has an optional request body, which the client does not send.");
+            }
+
+            return QueryJsonSchema(searchResult, requestBody.Content, "request body");
+        }
+
+        /// <summary>
+        /// Queries the single success response of an operation.
+        /// </summary>
+        /// <param name="searchResult">
+        /// The operation whose success response is queried.
+        /// </param>
+        /// <returns>
+        /// The success response.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the operation does not declare exactly one success response.
+        /// </exception>
+        private static IOpenApiResponse QuerySuccessResponse(SearchResult searchResult)
+        {
+            var successResponses = (searchResult.Operation?.Responses ?? [])
+                .Where(response => response.Key.StartsWith(SuccessStatusCodePrefix, StringComparison.Ordinal))
+                .Select(response => response.Value)
+                .ToArray();
+
+            if (successResponses.Length != 1)
+            {
+                throw new InvalidOperationException($"Operation '{searchResult.Describe()}' declares {successResponses.Length} success responses; the client reads exactly one.");
+            }
+
+            return successResponses[0];
+        }
+
+        /// <summary>
+        /// Queries the schema of the success response of an operation.
+        /// </summary>
+        /// <param name="searchResult">
+        /// The operation whose success response is queried.
+        /// </param>
+        /// <returns>
+        /// The schema of the JSON success response.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the operation does not declare exactly one success response, or declares one that
+        /// is not JSON.
+        /// </exception>
+        private static IOpenApiSchema QueryResponseSchema(SearchResult searchResult)
+        {
+            return QueryJsonSchema(searchResult, QuerySuccessResponse(searchResult).Content, "success response");
+        }
+
+        /// <summary>
+        /// Queries the schema of a body that is JSON only.
+        /// </summary>
+        /// <param name="searchResult">
+        /// The operation whose body is queried.
+        /// </param>
+        /// <param name="content">
+        /// The content of the body, keyed by media type.
+        /// </param>
+        /// <param name="bodyName">
+        /// The name of the body used in error messages.
+        /// </param>
+        /// <returns>
+        /// The schema of the JSON body.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the body is not declared as JSON only, or declares no schema.
+        /// </exception>
+        private static IOpenApiSchema QueryJsonSchema(SearchResult searchResult, IDictionary<string, IOpenApiMediaType> content, string bodyName)
+        {
+            if (content is not { Count: 1 } || !content.TryGetValue(JsonMediaType, out var mediaType) || mediaType?.Schema is null)
+            {
+                throw new InvalidOperationException($"Operation '{searchResult.Describe()}' has a {bodyName} that is not declared as '{JsonMediaType}' only.");
+            }
+
+            return mediaType.Schema;
+        }
+
+        /// <summary>
+        /// Queries the schema of a body, or of each of its elements when it is a collection.
+        /// </summary>
+        /// <param name="schema">
+        /// The schema of the body.
+        /// </param>
+        /// <returns>
+        /// The schema of the items of a collection, otherwise the schema itself.
+        /// </returns>
+        private static IOpenApiSchema QueryElementSchema(IOpenApiSchema schema) => schema.QueryIsCollection() ? schema.Items : schema;
     }
 }

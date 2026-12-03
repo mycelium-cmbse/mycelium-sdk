@@ -9,7 +9,7 @@ Sections 1–4 and 6–7 are **universal**: they bind every test project regardl
 - **NUnit 4**, with `NUnit3TestAdapter` and `Microsoft.NET.Test.Sdk`.
 - Attributes in use: `[TestFixture]`, `[Test]`, `[TestCase]`, `[TestCaseSource]`, `[Category]`, `[OneTimeSetUp]`.
 - `NUnit.Framework` is imported globally via `<Using Include="NUnit.Framework"/>` in every test project — do not add a redundant `using NUnit.Framework;`, and carry the `<Using>` into any new project's csproj.
-- `Moq` is referenced by `Mycelium.SDK.Tests`; add it to another project only when a real object genuinely cannot be built. Prefer real objects over mocks whenever the real object is cheap to construct — these suites are almost entirely mock-free by design.
+- `Moq` is referenced by `Mycelium.SDK.REST.Tests`, beside `RichardSzalay.MockHttp` for HTTP; add it to another project only when a real object genuinely cannot be built. Prefer real objects over mocks whenever the real object is cheap to construct — these suites are almost entirely mock-free by design.
 - **A mock of a service returning `ErrorOr<T>` must use `MockBehavior.Strict`.** `ErrorOr<T>` is a `readonly record struct` whose `IsSuccess` is `_errors is null`, so `default(ErrorOr<T>)` reports **success with a null value**. A loose mock returns exactly that for any un-stubbed method, which silently fabricates a success and — in a module test — a `200`. Strict behaviour turns the missing stub into a failure instead.
 - Coverage is collected by `coverlet` / `dotnet-coverage` in CI (`.github/workflows/CodeQuality.yml`).
 
@@ -109,7 +109,7 @@ The generated SDK is verified at four independent levels; a template change — 
 
 `Mycelium.SDK.CodeGenerator.Tests/Expected/UML/AutoGen{DTO,POCO,Enum}/*.cs` hold a **representative, human-reviewed subset** of the generated output, compared byte-for-byte by the `[Category("Expected")]` tests (`VerifyThatRepresentativeDTOInterfaceMatchesReviewedGoldenFile`, `VerifyThatEveryGeneratedEnumerationMatchesItsGoldenExactly`, …). A companion test asserts that the golden set contains *exactly* the representative files, so a golden file cannot be quietly added or dropped.
 
-The OpenAPI and PIM pipelines hold the **complete** output as goldens rather than a subset, because it is small and because there is no committed source in this repository to compare against — `Expected/OpenApi/AutoGenModules/` (9 modules), `Expected/Pim/AutoGenServices/` (6 service interfaces) and `Expected/Pim/AutoGenRepositories/` (7 repository interfaces). Their manifests are compared as ordered lists, so a generated file cannot appear or disappear unnoticed.
+The OpenAPI and PIM pipelines hold the **complete** output as goldens rather than a subset, because it is small — `Expected/OpenApi/AutoGenModules/` (9 modules), `Expected/OpenApi/AutoGenRestClient/` (6 client partials and the client interface), `Expected/Pim/AutoGenServices/` (6 service interfaces) and `Expected/Pim/AutoGenRepositories/` (7 repository interfaces). Their manifests are compared as ordered lists, so a generated file cannot appear or disappear unnoticed.
 
 The Core pipeline's service provider is a single file, so `Expected/Core/AutoGenCoreServices/CoreDataServiceProvider.cs` holds it in full; it pins the complete set of generated metaclasses. Its element DAOs are a representative subset instead: `Expected/Core/AutoGenElementDao/` holds `ElementDaoProvider.cs`, which pins the complete set, and the DAO of each concrete metaclass of `Expected/RepresentativeElementClasses.cs` — the INTERESTING CLASSES of the uml4net model inspector report of `SysML_only_xmi.uml`.
 
@@ -121,7 +121,7 @@ The Core pipeline's service provider is a single file, so `Expected/Core/AutoGen
 
 *A failure here means the committed SDK and the generator have drifted apart.* This is the gate for the regeneration loop described in `CLAUDE.md`; it must be green before the work is considered done.
 
-This tier does not apply to the OpenAPI and PIM pipelines: their committed destination is the `mycelium-fabric` repository, so tier 2 is their final gate here and compilation is proven downstream.
+This tier does not apply to the Carter, PIM and Core pipelines: their committed destination is the `mycelium-fabric` repository, so tier 2 is their final gate here and compilation is proven downstream. The Functional Data REST client is committed here, so `VerifyThatGeneratedClientMatchesTheCommittedSource` compares it against `Mycelium.SDK.REST/AutoGenRestClient/`.
 
 ### Tier 4 — Runtime contract
 
