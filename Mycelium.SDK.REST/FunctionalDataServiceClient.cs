@@ -275,7 +275,7 @@ namespace Mycelium.SDK.REST
         /// Thrown when the body is not an object carrying a <see cref="User" /> <c>Account</c> and a boolean
         /// <c>PushAvailable</c>.
         /// </exception>
-        private async Task<FunctionalDataServiceSession> ReadSessionAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+        private async Task<Session> ReadSessionAsync(HttpResponseMessage response, CancellationToken cancellationToken)
         {
             using var stream = await ReadStreamAsync(response.Content, cancellationToken);
             using var document = await JsonDocument.ParseAsync(stream, default, cancellationToken);
@@ -300,7 +300,7 @@ namespace Mycelium.SDK.REST
                 throw new JsonException("The Account of the session is not a User.");
             }
 
-            return new FunctionalDataServiceSession(user, pushAvailable.GetBoolean());
+            return new Session(user, pushAvailable.GetBoolean());
         }
     }
 }

@@ -50,7 +50,7 @@ namespace Mycelium.SDK.REST
         /// <exception cref="OperationCanceledException">
         /// Thrown when <paramref name="cancellationToken" /> is cancelled.
         /// </exception>
-        public async Task<FunctionalDataServiceSession> GetSessionAsync(CancellationToken cancellationToken = default)
+        public async Task<Session> GetSessionAsync(CancellationToken cancellationToken = default)
         {
             using var response = await this.SendAsync(HttpMethod.Get, "mycelium/session", null, cancellationToken);
             await EnsureSuccessAsync(response, cancellationToken);

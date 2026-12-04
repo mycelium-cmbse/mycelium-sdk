@@ -1614,7 +1614,7 @@ namespace Mycelium.SDK.REST
         /// <exception cref="OperationCanceledException">
         /// Thrown when <paramref name="cancellationToken" /> is cancelled.
         /// </exception>
-        Task<FunctionalDataServiceSession> GetSessionAsync(CancellationToken cancellationToken = default);
+        Task<Session> GetSessionAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Get users.
