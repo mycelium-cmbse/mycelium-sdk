@@ -171,17 +171,14 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             handlebars.RegisterHelper("Class.QuerySqlChainUpdatableRelationProperties",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QuerySqlChainUpdatableRelationProperties}}").QuerySqlChainUpdatableRelationProperties());
 
-            handlebars.RegisterHelper("Class.QueryManagedReferencesAssignedOnCreate",
-                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedReferencesAssignedOnCreate}}").QueryManagedReferencesAssignedOnCreate());
-
-            handlebars.RegisterHelper("Class.QueryManagedReferencesAssignedOnUpdate",
-                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedReferencesAssignedOnUpdate}}").QueryManagedReferencesAssignedOnUpdate());
-
             handlebars.RegisterHelper("Class.QueryManagedTimestampsAssignedOnCreate",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedTimestampsAssignedOnCreate}}").QueryManagedTimestampsAssignedOnCreate());
 
             handlebars.RegisterHelper("Class.QueryManagedTimestamps",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedTimestamps}}").QueryManagedTimestamps());
+
+            handlebars.RegisterHelper("Class.QueryIndexedProperties",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryIndexedProperties}}").QueryIndexedProperties());
 
             handlebars.RegisterHelper("Class.WriteSqlTableName", (writer, _, arguments) =>
             {
@@ -236,6 +233,41 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
 
                 return umlClass.QueryWrittenMultiProperties(storageClass);
             });
+        }
+
+        /// <summary>
+        /// Registers the class helpers that select the ownership, reference, required-part and managed-reference content of a generated service.
+        /// </summary>
+        /// <param name="handlebars">
+        /// The Handlebars environment in which the service class helpers are registered.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="handlebars" /> is <see langword="null" />.
+        /// </exception>
+        public static void RegisterServiceClassHelper(this IHandlebars handlebars)
+        {
+            ArgumentNullException.ThrowIfNull(handlebars);
+
+            handlebars.RegisterHelper("Class.QueryOwnerReferenceProperties",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryOwnerReferenceProperties}}").QueryOwnerReferenceProperties());
+
+            handlebars.RegisterHelper("Class.QueryPartProperties",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryPartProperties}}").QueryPartProperties());
+
+            handlebars.RegisterHelper("Class.QueryNonCompositionReferenceProperties",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryNonCompositionReferenceProperties}}").QueryNonCompositionReferenceProperties());
+
+            handlebars.RegisterHelper("Class.QueryRequiresOwner",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryRequiresOwner}}").QueryRequiresOwner());
+
+            handlebars.RegisterHelper("Class.QueryRequiredPartProperties",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryRequiredPartProperties}}").QueryRequiredPartProperties());
+
+            handlebars.RegisterHelper("Class.QueryManagedReferencesAssignedOnCreate",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedReferencesAssignedOnCreate}}").QueryManagedReferencesAssignedOnCreate());
+
+            handlebars.RegisterHelper("Class.QueryManagedReferencesAssignedOnUpdate",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedReferencesAssignedOnUpdate}}").QueryManagedReferencesAssignedOnUpdate());
         }
 
         /// <summary>
