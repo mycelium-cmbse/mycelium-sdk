@@ -89,9 +89,9 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         {
             List<(string PropertyName, Guid Id)> ids = [];
 
-            if (thing.IsPartOf != Guid.Empty)
+            if (thing.OwningProject != Guid.Empty)
             {
-                ids.Add(("isPartOf", thing.IsPartOf));
+                ids.Add(("owningProject", thing.OwningProject));
             }
 
             return ids;

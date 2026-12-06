@@ -53,8 +53,8 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         /// Thrown when <paramref name="xmiReaderResult" /> or <paramref name="outputDirectory" /> is <see langword="null" />.
         /// </exception>
         /// <exception cref="InvalidOperationException">
-        /// Thrown when the model does not contain exactly one Fabric package, or when a required composite property has an abstract type or a
-        /// required value of its part has no source; nothing is written in either case.
+        /// Thrown when the model does not contain exactly one Fabric package, or when a required composite property has an abstract type; nothing
+        /// is written in either case.
         /// </exception>
         public override async Task GenerateAsync(XmiReaderResult xmiReaderResult, DirectoryInfo outputDirectory)
         {
@@ -106,7 +106,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         }
 
         /// <summary>
-        /// Renders the service of one concrete class without writing it, after checking that every required part of the class can be created.
+        /// Renders the service of one concrete class without writing it, after checking that no required part of the class has an abstract type.
         /// </summary>
         /// <param name="umlClass">
         /// The concrete UML class whose objects the service serves.
@@ -115,7 +115,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         /// The <c>&lt;ConcreteClass&gt;Service.cs</c> filename and its formatted source.
         /// </returns>
         /// <exception cref="InvalidOperationException">
-        /// Thrown when a required composite property of the class has an abstract type or a required value of its part has no source.
+        /// Thrown when a required composite property of the class has an abstract type.
         /// </exception>
         private GeneratedFile RenderService(IClass umlClass)
         {

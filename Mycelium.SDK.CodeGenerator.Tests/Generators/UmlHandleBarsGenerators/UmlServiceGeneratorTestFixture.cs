@@ -139,11 +139,11 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
         }
 
         [Test]
-        public async Task VerifyThatGenerationFailsForARequiredValueOfACreatedPartWithoutSource()
+        public async Task VerifyThatARequiredPartWithoutSourceIsNotCreated()
         {
             var unsourcedModel = GeneratorSetupFixture.ReadFunctionalData();
 
-            var (_, partProperty) = QueryFirstRequiredPart(unsourcedModel);
+            var (owner, partProperty) = QueryFirstRequiredPart(unsourcedModel);
 
             var textType = QueryClasses(unsourcedModel)
                 .SelectMany(umlClass => umlClass.QueryDtoInterfaceProperties())
@@ -164,12 +164,16 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
                 outputDirectory.Delete(true);
             }
 
+            await new UmlServiceGenerator().GenerateAsync(unsourcedModel, outputDirectory);
+
+            var createdAssignment = $"thing.{partProperty.QueryPropertyName()} = part.Id;";
+            var packagedSource = await GeneratorSetupFixture.ReadSourceAsync(Path.Combine(this.stagingDirectory.FullName, $"{owner.Name}Service.cs"));
+            var unsourcedSource = await GeneratorSetupFixture.ReadSourceAsync(Path.Combine(outputDirectory.FullName, $"{owner.Name}Service.cs"));
+
             using (Assert.EnterMultipleScope())
             {
-                await Assert.ThatAsync(() => new UmlServiceGenerator().GenerateAsync(unsourcedModel, outputDirectory),
-                    Throws.InvalidOperationException.With.Message.Contains(requiredValue.Describe()).And.Message.Contains(partProperty.Describe()));
-
-                Assert.That(outputDirectory.Exists, Is.False, "A batch with a required value of a created part without source must not be written.");
+                Assert.That(packagedSource, Does.Contain(createdAssignment), $"The service of '{owner.Name}' must create the part of '{partProperty.Name}' in the packaged model.");
+                Assert.That(unsourcedSource, Does.Not.Contain(createdAssignment), $"The service of '{owner.Name}' must not create the part of '{partProperty.Name}' once '{requiredValue.Name}' has no source.");
             }
         }
 

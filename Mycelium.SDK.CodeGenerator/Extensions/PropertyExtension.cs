@@ -261,6 +261,68 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             };
         }
 
+        /// <summary>
+        /// Queries the class of the part that the server creates for a required composite property.
+        /// </summary>
+        /// <param name="property">
+        /// The required composite property.
+        /// </param>
+        /// <returns>
+        /// The concrete class of the part.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the property's type is abstract or is not a class; the message names the property.
+        /// </exception>
+        private static IClass QueryCreatedPartClass(IProperty property)
+        {
+            return property.Type is IClass { IsAbstract: false } partClass
+                ? partClass
+                : throw new InvalidOperationException(
+                    $"Required composite property '{property.Describe()}' has the abstract or non-class type '{property.Type?.Name}', so the server " +
+                    "cannot create its part.");
+        }
+
+        /// <summary>
+        /// Determines whether a property of a created part has a source other than a modeled default value or an enumeration literal: the
+        /// identifier, a «managed» value, an optional value, a Boolean value, the reference back to the owner or a required part that is itself
+        /// created.
+        /// </summary>
+        /// <param name="partProperty">
+        /// The property of the part's type.
+        /// </param>
+        /// <param name="ownerReference">
+        /// The part's reference back to its owner, or <see langword="null" /> when the part has none.
+        /// </param>
+        /// <returns>
+        /// <see langword="true" /> when the property has such a source.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when a required part nested in the part has an abstract or non-class type; the message names the property.
+        /// </exception>
+        private static bool QueryHasImplicitSource(IProperty partProperty, IProperty ownerReference)
+        {
+            return string.Equals(partProperty.Name, "id", StringComparison.Ordinal) ||
+                string.Equals(partProperty.XmiId, ownerReference?.XmiId, StringComparison.Ordinal) ||
+                partProperty.QueryIsManaged() || partProperty.Lower == 0 ||
+                (!partProperty.QueryIsEnumerable() && partProperty.Type is IPrimitiveType booleanType && booleanType.QueryCSharpTypeName() == "bool") ||
+                (partProperty.IsComposite && partProperty.QueryIsCreatedPart());
+        }
+
+        /// <summary>
+        /// Determines whether a property is a single enumeration value, which a created part receives as its modeled default value or the
+        /// enumeration's first literal.
+        /// </summary>
+        /// <param name="partProperty">
+        /// The property of the part's type.
+        /// </param>
+        /// <returns>
+        /// <see langword="true" /> when the property is a single enumeration value.
+        /// </returns>
+        private static bool QueryIsSingleEnumeration(IProperty partProperty)
+        {
+            return !partProperty.QueryIsEnumerable() && partProperty.Type is IEnumeration;
+        }
+
         /// <param name="property">
         /// The UML property that is queried.
         /// </param>
@@ -287,10 +349,36 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
+            /// Determines whether the server creates the part of this required composite property: every required value of the part's type has
+            /// a source. A source is the identifier, a «managed» value, a modeled default value, a Boolean value, a single enumeration value, the
+            /// reference back to the owner or a required part that is itself created. A part without a source for every required value is supplied
+            /// by the request.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the server creates the part; <see langword="false" /> when the request supplies it.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the property is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the property's type, or the type of a required part nested in it, is abstract or is not a class; the message names the
+            /// property.
+            /// </exception>
+            public bool QueryIsCreatedPart()
+            {
+                ArgumentNullException.ThrowIfNull(property);
+
+                var partClass = QueryCreatedPartClass(property);
+                var ownerReference = property.QueryCreatedPartOwnerReference();
+
+                return partClass.QueryDtoImplementationProperties()
+                    .All(partProperty => partProperty.QueryHasDefaultValue() || QueryHasImplicitSource(partProperty, ownerReference) ||
+                        QueryIsSingleEnumeration(partProperty));
+            }
+
+            /// <summary>
             /// Queries the properties of a part created for this required composite property that receive a value other than their C# default:
-            /// those with a modeled default value, and required enumerations, which take their first literal. Every other required value of the
-            /// part must have a source: the identifier, a «managed» value, a Boolean value, the reference back to the owner or a required part
-            /// that is itself created.
+            /// those with a modeled default value, and required enumerations, which take their first literal.
             /// </summary>
             /// <returns>
             /// The part's properties that receive a value, deduplicated and deterministically ordered.
@@ -299,40 +387,19 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             /// Thrown when the property is <see langword="null" />.
             /// </exception>
             /// <exception cref="InvalidOperationException">
-            /// Thrown when the property's type is abstract or is not a class, or when a required value of the part has no source; the message names
-            /// the property.
+            /// Thrown when the property's type is abstract or is not a class; the message names the property.
             /// </exception>
             public IReadOnlyList<IProperty> QueryCreatedPartValueProperties()
             {
                 ArgumentNullException.ThrowIfNull(property);
 
-                if (property.Type is not IClass { IsAbstract: false } partClass)
-                {
-                    throw new InvalidOperationException(
-                        $"Required composite property '{property.Describe()}' has the abstract or non-class type '{property.Type?.Name}', so the server " +
-                        "cannot create its part.");
-                }
-
+                var partClass = QueryCreatedPartClass(property);
                 var ownerReference = property.QueryCreatedPartOwnerReference();
 
-                bool QueryHasImplicitSource(IProperty partProperty) =>
-                    string.Equals(partProperty.Name, "id", StringComparison.Ordinal) ||
-                    string.Equals(partProperty.XmiId, ownerReference?.XmiId, StringComparison.Ordinal) ||
-                    partProperty.QueryIsManaged() || partProperty.Lower == 0 || partProperty.IsComposite ||
-                    (!partProperty.QueryIsEnumerable() && partProperty.Type is IPrimitiveType booleanType && booleanType.QueryCSharpTypeName() == "bool");
-
-                var valueProperties = partClass.QueryDtoImplementationProperties()
-                    .Where(partProperty => partProperty.QueryHasDefaultValue() || !QueryHasImplicitSource(partProperty))
+                return partClass.QueryDtoImplementationProperties()
+                    .Where(partProperty => partProperty.QueryHasDefaultValue() ||
+                        (!QueryHasImplicitSource(partProperty, ownerReference) && QueryIsSingleEnumeration(partProperty)))
                     .ToArray();
-
-                var unsourcedProperty = valueProperties.FirstOrDefault(partProperty =>
-                    !partProperty.QueryHasDefaultValue() && (partProperty.QueryIsEnumerable() || partProperty.Type is not IEnumeration));
-
-                return unsourcedProperty is null
-                    ? valueProperties
-                    : throw new InvalidOperationException(
-                        $"The server creates the part of required composite property '{property.Describe()}', but its required property " +
-                        $"'{unsourcedProperty.Describe()}' has no modeled default value and no other source.");
             }
 
             /// <summary>

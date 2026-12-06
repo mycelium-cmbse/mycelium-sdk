@@ -77,6 +77,27 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         protected override bool RequiresOwner => true;
 
         /// <summary>
+        /// Queries the composite owners that an object of this class references.
+        /// </summary>
+        /// <param name="thing">
+        /// The object whose owner references are read.
+        /// </param>
+        /// <returns>
+        /// The modeled name of each owner reference with the identifier it holds; empty identifiers and absent references are skipped.
+        /// </returns>
+        protected override IReadOnlyList<(string PropertyName, Guid Id)> QueryOwnerIds(IFunctionalProjectPolicy thing)
+        {
+            List<(string PropertyName, Guid Id)> ids = [];
+
+            if (thing.OwningProject != Guid.Empty)
+            {
+                ids.Add(("owningProject", thing.OwningProject));
+            }
+
+            return ids;
+        }
+
+        /// <summary>
         /// Queries the objects that an object of this class references other than by composition.
         /// </summary>
         /// <param name="thing">

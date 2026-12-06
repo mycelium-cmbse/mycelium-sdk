@@ -89,9 +89,9 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         {
             List<(string PropertyName, Guid Id)> ids = [];
 
-            if (thing.BelongsTo != Guid.Empty)
+            if (thing.OwningOrganization != Guid.Empty)
             {
-                ids.Add(("belongsTo", thing.BelongsTo));
+                ids.Add(("owningOrganization", thing.OwningOrganization));
             }
 
             return ids;
@@ -172,6 +172,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
                 var part = new FunctionalProjectPolicy
                 {
                     Id = Guid.NewGuid(),
+                    OwningProject = thing.Id,
                     AllowVersionBranching = true,
                 };
 

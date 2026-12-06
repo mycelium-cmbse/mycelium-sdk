@@ -176,7 +176,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
         /// </returns>
         private static bool QueryIsMandatoryOwnership(IClass declaringClass, IProperty property, IReadOnlyList<IClass> chain)
         {
-            if (property.QueryIsEnumerable() && !property.QuerySqlRequiresLinkTable())
+            if ((property.QueryIsEnumerable() && !property.QuerySqlRequiresLinkTable()) || property.QuerySqlIsStoredAtBothEnds())
             {
                 return false;
             }
@@ -713,33 +713,27 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
-            /// Queries the composite properties of the class and its ancestors whose lower bound requires at least one part, which the server
-            /// creates when an object is created without them. Every required value of each part must have a source.
+            /// Queries the composite properties of the class and its ancestors whose lower bound requires at least one part and whose part the
+            /// server creates when an object is created without it, because every required value of the part has a source. A required part
+            /// without such a source is supplied by the request and is not returned.
             /// </summary>
             /// <returns>
-            /// The required composite properties, deduplicated and deterministically ordered; empty when the class has none.
+            /// The required composite properties whose part the server creates, deduplicated and deterministically ordered; empty when the class
+            /// has none.
             /// </returns>
             /// <exception cref="ArgumentNullException">
             /// Thrown when the class is <see langword="null" />.
             /// </exception>
             /// <exception cref="InvalidOperationException">
-            /// Thrown when a required composite property has an abstract type, or when a required value of its part has no source; the message names
-            /// the property.
+            /// Thrown when a required composite property has an abstract type; the message names the property.
             /// </exception>
             public IReadOnlyList<IProperty> QueryRequiredPartProperties()
             {
                 ArgumentNullException.ThrowIfNull(umlClass);
 
-                var requiredParts = umlClass.QueryPartProperties()
-                    .Where(property => property.Lower > 0)
+                return umlClass.QueryPartProperties()
+                    .Where(property => property.Lower > 0 && property.QueryIsCreatedPart())
                     .ToArray();
-
-                foreach (var property in requiredParts)
-                {
-                    _ = property.QueryCreatedPartValueProperties();
-                }
-
-                return requiredParts;
             }
 
             /// <summary>
