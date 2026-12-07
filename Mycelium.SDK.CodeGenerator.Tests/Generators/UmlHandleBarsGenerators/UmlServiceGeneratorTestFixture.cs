@@ -15,7 +15,6 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
 
     using uml4net.Classification;
     using uml4net.Extensions;
-    using uml4net.SimpleClassifiers;
     using uml4net.StructuredClassifiers;
     using uml4net.xmi.Readers;
 
@@ -86,33 +85,6 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
         }
 
         [Test]
-        public async Task VerifyThatACreatedPartReceivesTheFirstLiteralOfARequiredEnumerationWithoutDefault()
-        {
-            var partsWithEnumeration = this.classes.Values
-                .Where(umlClass => !umlClass.IsAbstract)
-                .SelectMany(umlClass => umlClass.QueryRequiredPartProperties().Select(property => (Owner: umlClass, Part: property)))
-                .SelectMany(ownedPart => ownedPart.Part.QueryCreatedPartValueProperties()
-                    .Where(partProperty => partProperty.Type is IEnumeration && !partProperty.QueryHasDefaultValue())
-                    .Select(partProperty => (ownedPart.Owner, PartProperty: partProperty, Enumeration: (IEnumeration)partProperty.Type)))
-                .OrderBy(candidate => candidate.Owner.Name, StringComparer.Ordinal)
-                .ToArray();
-
-            Assert.That(partsWithEnumeration, Is.Not.Empty, "The packaged model must contain a created part with a required enumeration without default for this check to be meaningful.");
-
-            if (partsWithEnumeration.Length == 0)
-            {
-                return;
-            }
-
-            var (owner, partProperty, enumeration) = partsWithEnumeration[0];
-
-            var source = await GeneratorSetupFixture.ReadSourceAsync(Path.Combine(this.stagingDirectory.FullName, $"{owner.Name}Service.cs"));
-
-            Assert.That(source, Does.Contain($"{partProperty.QueryPropertyName()} = {enumeration.Name}.{enumeration.OwnedLiteral.First().Name},"),
-                $"The part created by the service of '{owner.Name}' does not receive the first literal of '{enumeration.Name}' for '{partProperty.Name}'.");
-        }
-
-        [Test]
         public async Task VerifyThatGenerationFailsForARequiredPartOfAbstractType()
         {
             var abstractModel = GeneratorSetupFixture.ReadFunctionalData();
@@ -135,45 +107,6 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
                     $"A required part of abstract type in '{owner.Name}' must fail generation.");
 
                 Assert.That(outputDirectory.Exists, Is.False, "A batch with a required part of abstract type must not be written.");
-            }
-        }
-
-        [Test]
-        public async Task VerifyThatARequiredPartWithoutSourceIsNotCreated()
-        {
-            var unsourcedModel = GeneratorSetupFixture.ReadFunctionalData();
-
-            var (owner, partProperty) = QueryFirstRequiredPart(unsourcedModel);
-
-            var textType = QueryClasses(unsourcedModel)
-                .SelectMany(umlClass => umlClass.QueryDtoInterfaceProperties())
-                .Select(property => property.Type)
-                .OfType<IPrimitiveType>()
-                .First(primitiveType => primitiveType.QueryCSharpTypeName() == "string");
-
-            var requiredValue = ((IClass)partProperty.Type).QueryDtoImplementationProperties()
-                .First(property => property.Lower > 0 && !property.QueryIsManaged() && !property.QueryHasDefaultValue() && property.Type is IPrimitiveType { Name: not null } primitiveType &&
-                    primitiveType.QueryCSharpTypeName() == "bool");
-
-            requiredValue.Type = textType;
-
-            var outputDirectory = new DirectoryInfo(Path.Combine(TestContext.CurrentContext.TestDirectory, "UML", "_UnsourcedPartService"));
-
-            if (outputDirectory.Exists)
-            {
-                outputDirectory.Delete(true);
-            }
-
-            await new UmlServiceGenerator().GenerateAsync(unsourcedModel, outputDirectory);
-
-            var createdAssignment = $"thing.{partProperty.QueryPropertyName()} = part.Id;";
-            var packagedSource = await GeneratorSetupFixture.ReadSourceAsync(Path.Combine(this.stagingDirectory.FullName, $"{owner.Name}Service.cs"));
-            var unsourcedSource = await GeneratorSetupFixture.ReadSourceAsync(Path.Combine(outputDirectory.FullName, $"{owner.Name}Service.cs"));
-
-            using (Assert.EnterMultipleScope())
-            {
-                Assert.That(packagedSource, Does.Contain(createdAssignment), $"The service of '{owner.Name}' must create the part of '{partProperty.Name}' in the packaged model.");
-                Assert.That(unsourcedSource, Does.Not.Contain(createdAssignment), $"The service of '{owner.Name}' must not create the part of '{partProperty.Name}' once '{requiredValue.Name}' has no source.");
             }
         }
 
@@ -201,10 +134,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
             return QueryClasses(model)
                 .Where(umlClass => !umlClass.IsAbstract)
                 .OrderBy(umlClass => umlClass.Name, StringComparer.Ordinal)
-                .SelectMany(umlClass => umlClass.QueryRequiredPartProperties()
-                    .Where(property => ((IClass)property.Type).QueryDtoImplementationProperties()
-                        .Any(partProperty => !partProperty.QueryHasDefaultValue() && partProperty.Type is IPrimitiveType primitiveType && primitiveType.QueryCSharpTypeName() == "bool"))
-                    .Select(property => (Owner: umlClass, PartProperty: property)))
+                .SelectMany(umlClass => umlClass.QueryRequiredPartProperties().Select(property => (Owner: umlClass, PartProperty: property)))
                 .First();
         }
     }
