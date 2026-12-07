@@ -334,7 +334,6 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(() => new FunctionalDataServiceClient(null, new DeSerializer(), new Serializer()), Throws.ArgumentNullException);
                 Assert.That(() => new FunctionalDataServiceClient(httpClient, null, new Serializer()), Throws.ArgumentNullException);
                 Assert.That(() => new FunctionalDataServiceClient(httpClient, new DeSerializer(), null), Throws.ArgumentNullException);
-                Assert.That(() => new FunctionalDataServiceSession(null, true), Throws.ArgumentNullException);
             }
         }
 
@@ -380,7 +379,7 @@ namespace Mycelium.SDK.REST.Tests
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
 
-            var body = returnType == typeof(Task<FunctionalDataServiceSession>)
+            var body = returnType == typeof(Task<Session>)
                 ? $$"""{"Account":{{this.Serialize(CreateUser())}},"PushAvailable":false}"""
                 : "[]";
 

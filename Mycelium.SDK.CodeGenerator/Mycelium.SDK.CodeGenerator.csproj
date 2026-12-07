@@ -115,6 +115,12 @@
         <None Update="Templates\OpenApi\carter-module-template.hbs">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
+        <None Update="Templates\OpenApi\functional-data-carter-module-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\Partials\carter-module-routes-partial-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
         <None Update="Templates\OpenApi\rest-client-template.hbs">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
