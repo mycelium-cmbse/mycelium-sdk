@@ -1,4 +1,4 @@
-{{#*inline "service-thing-type"}}{{ #if IsAbstract }}TThing{{ else }}{{ #Class.WriteDtoInterfaceIdentifier this }}{{ /if }}{{/inline}}
+{{#*inline "service-thing-type"}}{{ #if (#Class.QueryIsGenericService this) }}TThing{{ else }}{{ #Class.WriteDtoInterfaceIdentifier this }}{{ /if }}{{/inline}}
 {{#*inline "service-reference-ids"}}
 {{ #each this as | property | }}
 
@@ -60,10 +60,10 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
     using Mycelium.SDK;
     using Mycelium.SDK.DTO;
 
-    {{ #if IsAbstract }}
+    {{ #if (#Class.QueryIsGenericService this) }}
     /// <summary>
-    /// Supplies the ownership, reference, required-part and managed-reference content that the abstract class <c>{{ this.Name }}</c> declares
-    /// to the services of the classes that specialize it. The operations are implemented once by <see cref="ServiceBase{TThing}" />.
+    /// Supplies the ownership, reference, required-part and managed-reference content that the class <c>{{ this.Name }}</c> declares to the
+    /// services that derive from it. The operations are implemented once by <see cref="ServiceBase{TThing}" />.
     /// </summary>
     /// <typeparam name="TThing">
     /// The DTO interface of the concrete class whose objects the derived service serves.
@@ -114,7 +114,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         /// <paramref name="thingRepository" />, <paramref name="thingServiceProvider" />, <paramref name="managedValueProvider" /> or
         /// <paramref name="logger" /> is <see langword="null" />.
         /// </exception>
-        {{ #if IsAbstract }}
+        {{ #if (#Class.QueryIsGenericService this) }}
         protected {{ this.Name }}Service(IDao<TThing> dao, IValidator<TThing> validator, IDatabaseHandler databaseHandler, IThingRepository thingRepository,
             IThingServiceProvider thingServiceProvider, IManagedValueProvider managedValueProvider, ILogger logger)
         {{ else }}
@@ -281,6 +281,54 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         }
         {{ /if }}
     }
+    {{ #if (#Class.QueryIsGenericService this) }}
+    {{ #unless IsAbstract }}
+
+    /// <summary>
+    /// Serves <see cref="{{ #Class.WriteDtoInterfaceIdentifier this }}" /> objects of the concrete class <c>{{ this.Name }}</c>, which has subclasses. Its content comes from
+    /// <see cref="{{ this.Name }}Service{TThing}" />, which the services of those subclasses derive from too.
+    /// </summary>
+    [GeneratedCode("Mycelium.SDK", "latest")]
+    public partial class {{ this.Name }}Service : {{ this.Name }}Service<{{ #Class.WriteDtoInterfaceIdentifier this }}>, I{{ this.Name }}Service
+    {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="{{ this.Name }}Service" /> class.
+        /// </summary>
+        /// <param name="dao">
+        /// The data access object that stores the objects of this class.
+        /// </param>
+        /// <param name="validator">
+        /// The validator of the objects of this class.
+        /// </param>
+        /// <param name="databaseHandler">
+        /// The handler that opens the transaction of an operation, or joins the transaction already open.
+        /// </param>
+        /// <param name="thingRepository">
+        /// The repository that reads objects of any class and their class kinds.
+        /// </param>
+        /// <param name="thingServiceProvider">
+        /// The provider of the service of each concrete class, to which the objects of a request are dispatched.
+        /// </param>
+        /// <param name="managedValueProvider">
+        /// The provider of the acting user's identifier.
+        /// </param>
+        /// <param name="logger">
+        /// The logger that records the operations of this service and their failures.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="dao" />, <paramref name="validator" />, <paramref name="databaseHandler" />,
+        /// <paramref name="thingRepository" />, <paramref name="thingServiceProvider" />, <paramref name="managedValueProvider" /> or
+        /// <paramref name="logger" /> is <see langword="null" />.
+        /// </exception>
+        public {{ this.Name }}Service(IDao<{{ #Class.WriteDtoInterfaceIdentifier this }}> dao, IValidator<{{ #Class.WriteDtoInterfaceIdentifier this }}> validator, IDatabaseHandler databaseHandler,
+            IThingRepository thingRepository, IThingServiceProvider thingServiceProvider, IManagedValueProvider managedValueProvider,
+            ILogger<{{ this.Name }}Service> logger)
+            : base(dao, validator, databaseHandler, thingRepository, thingServiceProvider, managedValueProvider, logger)
+        {
+        }
+    }
+    {{ /unless }}
+    {{ /if }}
 }
 
 // ------------------------------------------------------------------------------------------------

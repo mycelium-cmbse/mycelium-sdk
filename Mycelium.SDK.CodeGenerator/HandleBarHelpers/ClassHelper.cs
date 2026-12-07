@@ -97,6 +97,42 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         }
 
         /// <summary>
+        /// Registers the class helpers that place a generated service in the generalization hierarchy of the classes being generated: whether its
+        /// service is generic and the base class it derives from. A class's service is generic when the class is abstract or has subclasses.
+        /// </summary>
+        /// <param name="handlebars">
+        /// The Handlebars environment in which the service hierarchy helpers are registered.
+        /// </param>
+        /// <param name="classes">
+        /// The classes being generated, whose generalizations decide which classes have subclasses.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="handlebars" /> or <paramref name="classes" /> is <see langword="null" />.
+        /// </exception>
+        public static void RegisterServiceHierarchyClassHelper(this IHandlebars handlebars, IEnumerable<IClass> classes)
+        {
+            ArgumentNullException.ThrowIfNull(handlebars);
+            ArgumentNullException.ThrowIfNull(classes);
+
+            var genericClasses = classes.Where(umlClass => umlClass.IsAbstract)
+                .Concat(classes.SelectMany(umlClass => umlClass.QueryGeneralizations()))
+                .ToHashSet<IClass>(ReferenceEqualityComparer.Instance);
+
+            handlebars.RegisterHelper("Class.QueryIsGenericService",
+                (_, arguments) => genericClasses.Contains(arguments.QuerySingle<IClass>("{{Class.QueryIsGenericService}}")));
+
+            handlebars.RegisterHelper("Class.WriteServiceBaseClass", (writer, _, arguments) =>
+            {
+                var umlClass = arguments.QuerySingle<IClass>("{{Class.WriteServiceBaseClass}}");
+                var parent = umlClass.QueryGeneralizations().SingleOrDefault();
+                var typeArgument = genericClasses.Contains(umlClass) ? "TThing" : QueryGeneratedInterfaceIdentifier(umlClass);
+                var baseIdentifier = parent == null ? "ServiceBase" : ReservedCSharpNameMapper.Map($"{parent.Name}Service");
+
+                writer.WriteSafeString($"{baseIdentifier}<{typeArgument}>");
+            });
+        }
+
+        /// <summary>
         /// Registers the POCO class helpers independently of the DTO class helpers.
         /// </summary>
         /// <param name="handlebars">
@@ -236,8 +272,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         }
 
         /// <summary>
-        /// Registers the class helpers that select the base class and the ownership, reference, required-part and managed-reference content of a
-        /// generated service.
+        /// Registers the class helpers that select the ownership, reference, required-part and managed-reference content of a generated service.
         /// </summary>
         /// <param name="handlebars">
         /// The Handlebars environment in which the service class helpers are registered.
@@ -260,16 +295,6 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
 
             handlebars.RegisterHelper("Class.QueryIntroducesRequiredOwner",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryIntroducesRequiredOwner}}").QueryIntroducesRequiredOwner());
-
-            handlebars.RegisterHelper("Class.WriteServiceBaseClass", (writer, _, arguments) =>
-            {
-                var umlClass = arguments.QuerySingle<IClass>("{{Class.WriteServiceBaseClass}}");
-                var parent = umlClass.QueryGeneralizations().SingleOrDefault();
-                var typeArgument = umlClass.IsAbstract ? "TThing" : QueryGeneratedInterfaceIdentifier(umlClass);
-                var baseIdentifier = parent == null ? "ServiceBase" : ReservedCSharpNameMapper.Map($"{parent.Name}Service");
-
-                writer.WriteSafeString($"{baseIdentifier}<{typeArgument}>");
-            });
 
             handlebars.RegisterHelper("Class.QueryRequiredPartProperties",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryRequiredPartProperties}}").QueryRequiredPartProperties());

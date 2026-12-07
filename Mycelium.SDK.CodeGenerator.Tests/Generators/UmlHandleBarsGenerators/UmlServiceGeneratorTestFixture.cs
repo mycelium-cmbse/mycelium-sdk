@@ -9,9 +9,11 @@
 
 namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
 {
+    using Mycelium.SDK.CodeGenerator.Extensions;
     using Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators;
     using Mycelium.SDK.CodeGenerator.Tests.Expected;
 
+    using uml4net.Classification;
     using uml4net.Extensions;
     using uml4net.StructuredClassifiers;
     using uml4net.xmi.Readers;
@@ -85,6 +87,42 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
                     Assert.That(stagedSource, Is.EqualTo(goldenSource), $"Generated service file '{fileName}' differs from its reviewed golden.");
                 }
             }
+        }
+
+        [Test]
+        public async Task VerifyThatGenerationFailsForARequiredPartOfAbstractType()
+        {
+            var abstractModel = GeneratorSetupFixture.ReadFunctionalData();
+
+            var (owner, partProperty) = QueryFirstRequiredPart(abstractModel);
+
+            ((IClass)partProperty.Type).IsAbstract = true;
+
+            var outputDirectory = new DirectoryInfo(Path.Combine(TestContext.CurrentContext.TestDirectory, "UML", "_AbstractPartService"));
+
+            if (outputDirectory.Exists)
+            {
+                outputDirectory.Delete(true);
+            }
+
+            using (Assert.EnterMultipleScope())
+            {
+                await Assert.ThatAsync(() => new UmlServiceGenerator().GenerateAsync(abstractModel, outputDirectory),
+                    Throws.InvalidOperationException.With.Message.Contains(partProperty.Describe()).And.Message.Contains("abstract"),
+                    $"A required part of abstract type in '{owner.Name}' must fail generation.");
+
+                Assert.That(outputDirectory.Exists, Is.False, "A batch with a required part of abstract type must not be written.");
+            }
+        }
+
+        private static (IClass Owner, IProperty PartProperty) QueryFirstRequiredPart(XmiReaderResult model)
+        {
+            return GeneratorSetupFixture.QueryFunctionalDataPackage(model).QueryPackages()
+                .SelectMany(package => package.PackagedElement.OfType<IClass>())
+                .Where(umlClass => !umlClass.IsAbstract)
+                .OrderBy(umlClass => umlClass.Name, StringComparer.Ordinal)
+                .SelectMany(umlClass => umlClass.QueryRequiredPartProperties().Select(property => (Owner: umlClass, PartProperty: property)))
+                .First();
         }
 
         private bool IsServiceFileName(string fileName)

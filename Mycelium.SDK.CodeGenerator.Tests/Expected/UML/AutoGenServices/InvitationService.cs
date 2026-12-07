@@ -29,8 +29,8 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
     using Mycelium.SDK.DTO;
 
     /// <summary>
-    /// Supplies the ownership, reference, required-part and managed-reference content that the abstract class <c>Invitation</c> declares
-    /// to the services of the classes that specialize it. The operations are implemented once by <see cref="ServiceBase{TThing}" />.
+    /// Supplies the ownership, reference, required-part and managed-reference content that the class <c>Invitation</c> declares to the
+    /// services that derive from it. The operations are implemented once by <see cref="ServiceBase{TThing}" />.
     /// </summary>
     /// <typeparam name="TThing">
     /// The DTO interface of the concrete class whose objects the derived service serves.

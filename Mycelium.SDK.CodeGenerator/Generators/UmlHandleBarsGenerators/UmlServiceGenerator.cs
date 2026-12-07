@@ -52,8 +52,8 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         /// Thrown when <paramref name="xmiReaderResult" /> or <paramref name="outputDirectory" /> is <see langword="null" />.
         /// </exception>
         /// <exception cref="InvalidOperationException">
-        /// Thrown when the model does not contain exactly one Fabric package, when a class has more than one parent or a concrete parent, or when a
-        /// required composite property has an abstract type; nothing is written in any case.
+        /// Thrown when the model does not contain exactly one Fabric package, when a class has more than one parent, or when a required composite
+        /// property has an abstract type; nothing is written in any case.
         /// </exception>
         public override async Task GenerateAsync(XmiReaderResult xmiReaderResult, DirectoryInfo outputDirectory)
         {
@@ -61,6 +61,8 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
             ArgumentNullException.ThrowIfNull(outputDirectory);
 
             var payload = CreateHandlebarsPayload(xmiReaderResult);
+
+            this.Handlebars.RegisterServiceHierarchyClassHelper(payload.Classes);
 
             var concreteClasses = QueryConcreteClasses(payload.Classes);
 
@@ -105,18 +107,18 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         }
 
         /// <summary>
-        /// Renders the service of one class without writing it, after checking that the class has at most one parent, that its parent is abstract,
-        /// and that no required part the class declares has an abstract type.
+        /// Renders the service of one class without writing it, after checking that the class has at most one parent and that no required part
+        /// the class declares has an abstract type.
         /// </summary>
         /// <param name="umlClass">
-        /// The UML class whose service is rendered: generic and abstract for an abstract class, serving the objects of a concrete class otherwise.
+        /// The UML class whose service is rendered: generic for a class that is abstract or has subclasses, followed for a concrete class with
+        /// subclasses by the service of its own objects, and serving the objects of a concrete class without subclasses otherwise.
         /// </param>
         /// <returns>
         /// The <c>&lt;Class&gt;Service.cs</c> filename and its formatted source.
         /// </returns>
         /// <exception cref="InvalidOperationException">
-        /// Thrown when the class has more than one parent or a concrete parent, whose service is not generic, or when a required composite property
-        /// of the class has an abstract type.
+        /// Thrown when the class has more than one parent, or when a required composite property of the class has an abstract type.
         /// </exception>
         private GeneratedFile RenderService(IClass umlClass)
         {
@@ -126,12 +128,6 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
             {
                 throw new InvalidOperationException(
                     $"Class '{umlClass.Name}' has more than one parent ({string.Join(", ", parents.Select(parent => $"'{parent.Name}'"))}), so its service cannot derive from the service of its parent.");
-            }
-
-            if (parents is [{ IsAbstract: false } concreteParent])
-            {
-                throw new InvalidOperationException(
-                    $"Class '{umlClass.Name}' specializes the concrete class '{concreteParent.Name}', whose service is not generic, so its service cannot derive from it.");
             }
 
             _ = umlClass.QueryRequiredPartProperties();
