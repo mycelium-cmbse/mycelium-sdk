@@ -47,6 +47,8 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
                 .ToDictionary(umlClass => umlClass.Name, StringComparer.Ordinal);
 
             await new UmlServiceInterfaceGenerator().GenerateAsync(this.xmiReaderResult, this.stagingDirectory);
+
+            await new UmlServiceGenerator().GenerateAsync(this.xmiReaderResult, this.stagingDirectory);
         }
 
         [Test]
@@ -66,7 +68,9 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
                 .OrderBy(fileName => fileName, StringComparer.Ordinal)
                 .ToArray();
 
-            var goldenFileNames = GeneratedOutput.QueryRelativeFileNames(this.expectedDirectory);
+            var goldenFileNames = GeneratedOutput.QueryRelativeFileNames(this.expectedDirectory)
+                .Where(this.IsServiceInterfaceFileName)
+                .ToArray();
 
             using (Assert.EnterMultipleScope())
             {
@@ -115,6 +119,12 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
 
                 await Assert.ThatAsync(() => generator.GenerateAsync(this.xmiReaderResult, null), Throws.ArgumentNullException);
             }
+        }
+
+        private bool IsServiceInterfaceFileName(string fileName)
+        {
+            return fileName.StartsWith('I') && fileName.EndsWith("Service.cs", StringComparison.Ordinal) &&
+                this.classes.ContainsKey(fileName[1..^"Service.cs".Length]);
         }
     }
 }

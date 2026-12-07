@@ -1,18 +1,19 @@
+{{#*inline "service-thing-type"}}{{ #if IsAbstract }}TThing{{ else }}{{ #Class.WriteDtoInterfaceIdentifier this }}{{ /if }}{{/inline}}
 {{#*inline "service-reference-ids"}}
 {{ #each this as | property | }}
 
 {{ #if (#Property.QueryIsEnumerable property) }}
-            ids.AddRange((thing.{{ #Property.WritePropertyName property }} ?? []).Where(id => id != Guid.Empty).Select(id => ("{{ property.Name }}", id)));
+            ids.AddRange((thing.{{ #Property.WritePropertyName property }} ?? []).Where(id => id != Guid.Empty).Select(id => (typeof({{ #Class.WriteDtoInterfaceIdentifier property.Type }}), id)));
 {{ else }}
 {{ #if (#Property.QueryIsNullable property) }}
             if (thing.{{ #Property.WritePropertyName property }}.GetValueOrDefault() != Guid.Empty)
             {
-                ids.Add(("{{ property.Name }}", thing.{{ #Property.WritePropertyName property }}.Value));
+                ids.Add((typeof({{ #Class.WriteDtoInterfaceIdentifier property.Type }}), thing.{{ #Property.WritePropertyName property }}.Value));
             }
 {{ else }}
             if (thing.{{ #Property.WritePropertyName property }} != Guid.Empty)
             {
-                ids.Add(("{{ property.Name }}", thing.{{ #Property.WritePropertyName property }}));
+                ids.Add((typeof({{ #Class.WriteDtoInterfaceIdentifier property.Type }}), thing.{{ #Property.WritePropertyName property }}));
             }
 {{ /if }}
 {{ /if }}
@@ -59,17 +60,34 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
     using Mycelium.SDK;
     using Mycelium.SDK.DTO;
 
+    {{ #if IsAbstract }}
+    /// <summary>
+    /// Supplies the ownership, reference, required-part and managed-reference content that the abstract class <c>{{ this.Name }}</c> declares
+    /// to the services of the classes that specialize it. The operations are implemented once by <see cref="ServiceBase{TThing}" />.
+    /// </summary>
+    /// <typeparam name="TThing">
+    /// The DTO interface of the concrete class whose objects the derived service serves.
+    /// </typeparam>
+    [GeneratedCode("Mycelium.SDK", "latest")]
+    public abstract partial class {{ this.Name }}Service<TThing> : {{ #Class.WriteServiceBaseClass this }}
+        where TThing : class, {{ #Class.WriteDtoInterfaceIdentifier this }}
+    {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="{{ this.Name }}Service{TThing}" /> class.
+        /// </summary>
+    {{ else }}
     /// <summary>
     /// Serves <see cref="{{ #Class.WriteDtoInterfaceIdentifier this }}" /> objects of the concrete class <c>{{ this.Name }}</c>. The operations are implemented once by
-    /// <see cref="ServiceBase{TThing}" />; this class supplies the ownership, reference and required-part content that the model defines for
-    /// its class.
+    /// <see cref="ServiceBase{TThing}" />; this class supplies the ownership, reference and required-part content that its class declares, and
+    /// inherits the content of its ancestors.
     /// </summary>
     [GeneratedCode("Mycelium.SDK", "latest")]
-    public partial class {{ this.Name }}Service : ServiceBase<{{ #Class.WriteDtoInterfaceIdentifier this }}>, I{{ this.Name }}Service
+    public partial class {{ this.Name }}Service : {{ #Class.WriteServiceBaseClass this }}, I{{ this.Name }}Service
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="{{ this.Name }}Service" /> class.
         /// </summary>
+    {{ /if }}
         /// <param name="dao">
         /// The data access object that stores the objects of this class.
         /// </param>
@@ -96,13 +114,18 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         /// <paramref name="thingRepository" />, <paramref name="thingServiceProvider" />, <paramref name="managedValueProvider" /> or
         /// <paramref name="logger" /> is <see langword="null" />.
         /// </exception>
+        {{ #if IsAbstract }}
+        protected {{ this.Name }}Service(IDao<TThing> dao, IValidator<TThing> validator, IDatabaseHandler databaseHandler, IThingRepository thingRepository,
+            IThingServiceProvider thingServiceProvider, IManagedValueProvider managedValueProvider, ILogger logger)
+        {{ else }}
         public {{ this.Name }}Service(IDao<{{ #Class.WriteDtoInterfaceIdentifier this }}> dao, IValidator<{{ #Class.WriteDtoInterfaceIdentifier this }}> validator, IDatabaseHandler databaseHandler,
             IThingRepository thingRepository, IThingServiceProvider thingServiceProvider, IManagedValueProvider managedValueProvider,
             ILogger<{{ this.Name }}Service> logger)
+        {{ /if }}
             : base(dao, validator, databaseHandler, thingRepository, thingServiceProvider, managedValueProvider, logger)
         {
         }
-        {{ #if (#Class.QueryRequiresOwner this) }}
+        {{ #if (#Class.QueryIntroducesRequiredOwner this) }}
 
         /// <summary>
         /// Gets a value indicating whether an object of this class must have a composite owner; the model requires one for this class.
@@ -112,17 +135,17 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         {{ #if (#Class.QueryOwnerReferenceProperties this) }}
 
         /// <summary>
-        /// Queries the composite owners that an object of this class references.
+        /// Queries the composite owners that an object of this class references, those of its ancestors first.
         /// </summary>
         /// <param name="thing">
         /// The object whose owner references are read.
         /// </param>
         /// <returns>
-        /// The modeled name of each owner reference with the identifier it holds; empty identifiers and absent references are skipped.
+        /// The DTO type of each owner reference with the identifier it holds; empty identifiers and absent references are skipped.
         /// </returns>
-        protected override IReadOnlyList<(string PropertyName, Guid Id)> QueryOwnerIds({{ #Class.WriteDtoInterfaceIdentifier this }} thing)
+        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryOwnerIds({{> service-thing-type }} thing)
         {
-            List<(string PropertyName, Guid Id)> ids = [];
+            List<(Type DtoType, Guid Id)> ids = [.. base.QueryOwnerIds(thing)];
 {{ #with (#Class.QueryOwnerReferenceProperties this) as | references | }}
 {{> service-reference-ids references }}
 {{ /with }}
@@ -133,17 +156,17 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         {{ #if (#Class.QueryPartProperties this) }}
 
         /// <summary>
-        /// Queries the parts that an object of this class holds through its composite properties.
+        /// Queries the parts that an object of this class holds through its composite properties, those of its ancestors first.
         /// </summary>
         /// <param name="thing">
         /// The object whose parts are read.
         /// </param>
         /// <returns>
-        /// The modeled name of each composite property with each identifier it holds; empty identifiers and absent parts are skipped.
+        /// The DTO type of each composite property with each identifier it holds; empty identifiers and absent parts are skipped.
         /// </returns>
-        protected override IReadOnlyList<(string PropertyName, Guid Id)> QueryPartIds({{ #Class.WriteDtoInterfaceIdentifier this }} thing)
+        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryPartIds({{> service-thing-type }} thing)
         {
-            List<(string PropertyName, Guid Id)> ids = [];
+            List<(Type DtoType, Guid Id)> ids = [.. base.QueryPartIds(thing)];
 {{ #with (#Class.QueryPartProperties this) as | references | }}
 {{> service-reference-ids references }}
 {{ /with }}
@@ -154,17 +177,17 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         {{ #if (#Class.QueryNonCompositionReferenceProperties this) }}
 
         /// <summary>
-        /// Queries the objects that an object of this class references other than by composition.
+        /// Queries the objects that an object of this class references other than by composition, those of its ancestors first.
         /// </summary>
         /// <param name="thing">
         /// The object whose references are read.
         /// </param>
         /// <returns>
-        /// The modeled name of each reference with each identifier it holds; empty identifiers and absent references are skipped.
+        /// The DTO type of each reference with each identifier it holds; empty identifiers and absent references are skipped.
         /// </returns>
-        protected override IReadOnlyList<(string PropertyName, Guid Id)> QueryReferencedIds({{ #Class.WriteDtoInterfaceIdentifier this }} thing)
+        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryReferencedIds({{> service-thing-type }} thing)
         {
-            List<(string PropertyName, Guid Id)> ids = [];
+            List<(Type DtoType, Guid Id)> ids = [.. base.QueryReferencedIds(thing)];
 {{ #with (#Class.QueryNonCompositionReferenceProperties this) as | references | }}
 {{> service-reference-ids references }}
 {{ /with }}
@@ -175,9 +198,9 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         {{ #if (#Class.QueryRequiredPartProperties this) }}
 
         /// <summary>
-        /// Creates the required parts that a new object of this class lacks, assigns their identifiers to the object and returns them. Each part
-        /// receives a new identifier, its reference back to the object and the values the model defines for it; the server assigns its managed
-        /// values when it is stored.
+        /// Creates the required parts that a new object of this class lacks, after those of its ancestors, assigns their identifiers to the object
+        /// and returns them. Each part receives a new identifier, its reference back to the object and the modeled default values of its type; the
+        /// server assigns its managed values when it is stored.
         /// </summary>
         /// <param name="thing">
         /// The object being created.
@@ -185,9 +208,9 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         /// <returns>
         /// The created parts; empty when the object already holds every required part.
         /// </returns>
-        protected override IReadOnlyList<IThing> CreateRequiredParts({{ #Class.WriteDtoInterfaceIdentifier this }} thing)
+        protected override IReadOnlyList<IThing> CreateRequiredParts({{> service-thing-type }} thing)
         {
-            List<IThing> parts = [];
+            List<IThing> parts = [.. base.CreateRequiredParts(thing)];
             {{ #each (#Class.QueryRequiredPartProperties this) as | property | }}
             {{ #if (#Property.QueryIsEnumerable property) }}
 
@@ -218,7 +241,8 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         {{ #if (#Class.QueryManagedReferencesAssignedOnCreate this) }}
 
         /// <summary>
-        /// Assigns the acting user to the managed references that the server sets when an object of this class is created.
+        /// Assigns the acting user to the managed references that the server sets when an object of this class is created, after those of its
+        /// ancestors.
         /// </summary>
         /// <param name="thing">
         /// The object about to be stored, whose managed references are assigned.
@@ -226,8 +250,10 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         /// <param name="actingUserId">
         /// The identifier of the acting user.
         /// </param>
-        protected override void AssignManagedValuesOnCreate({{ #Class.WriteDtoInterfaceIdentifier this }} thing, Guid actingUserId)
+        protected override void AssignManagedValuesOnCreate({{> service-thing-type }} thing, Guid actingUserId)
         {
+            base.AssignManagedValuesOnCreate(thing, actingUserId);
+
             {{ #each (#Class.QueryManagedReferencesAssignedOnCreate this) as | property | }}
             thing.{{ #Property.WritePropertyName property }} = actingUserId;
             {{ /each }}
@@ -236,7 +262,8 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         {{ #if (#Class.QueryManagedReferencesAssignedOnUpdate this) }}
 
         /// <summary>
-        /// Assigns the acting user to the managed references that the server sets when an object of this class is updated.
+        /// Assigns the acting user to the managed references that the server sets when an object of this class is updated, after those of its
+        /// ancestors.
         /// </summary>
         /// <param name="thing">
         /// The new state of the object, whose managed references are assigned.
@@ -244,8 +271,10 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         /// <param name="actingUserId">
         /// The identifier of the acting user.
         /// </param>
-        protected override void AssignManagedValuesOnUpdate({{ #Class.WriteDtoInterfaceIdentifier this }} thing, Guid actingUserId)
+        protected override void AssignManagedValuesOnUpdate({{> service-thing-type }} thing, Guid actingUserId)
         {
+            base.AssignManagedValuesOnUpdate(thing, actingUserId);
+
             {{ #each (#Class.QueryManagedReferencesAssignedOnUpdate this) as | property | }}
             thing.{{ #Property.WritePropertyName property }} = actingUserId;
             {{ /each }}

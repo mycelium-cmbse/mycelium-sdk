@@ -282,12 +282,11 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                         });
                     }
 
-                    if (property.QuerySqlIsStoredAtBothEnds() || (!property.IsComposite && !ownerEnd))
+                    if (property.QueryCompositeOwnership() is not { } ownership)
                     {
                         continue;
                     }
 
-                    var partType = ownerEnd ? umlClass : target;
                     var (owner, part) = (isLink, ownerEnd) switch
                     {
                         (true, _) => (SourceColumn, TargetColumn),
@@ -295,8 +294,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                         (false, false) => (IdentityColumn, column)
                     };
 
-                    var required = ownerEnd ? !property.QueryIsNullable() : property.Opposite is { Lower: > 0 };
-                    roles.Add(new OwnershipRole(storageTable, isLink, owner, part, required, QueryConcreteKinds(orderedClasses, partType), element));
+                    roles.Add(new OwnershipRole(storageTable, isLink, owner, part, ownership.IsRequired, QueryConcreteKinds(orderedClasses, ownership.PartType), element));
                 }
 
                 var parents = new List<object>();

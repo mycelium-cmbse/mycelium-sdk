@@ -158,43 +158,6 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
         }
 
         /// <summary>
-        /// Determines whether a reference declared by a class makes the objects of an inheritance chain require a composite owner, by the rule
-        /// of the schema's mandatory-owner check: a part-held reference to a composite owner is mandatory when it is not optional, and an
-        /// owner-held composite reference stored in a column or a link table is mandatory when its owner end has a lower bound of at least one.
-        /// </summary>
-        /// <param name="declaringClass">
-        /// The class that declares the reference.
-        /// </param>
-        /// <param name="property">
-        /// The reference declared by <paramref name="declaringClass" />.
-        /// </param>
-        /// <param name="chain">
-        /// The inheritance chain of the class whose ownership is queried.
-        /// </param>
-        /// <returns>
-        /// <see langword="true" /> when the reference is a mandatory ownership whose part type belongs to <paramref name="chain" />.
-        /// </returns>
-        private static bool QueryIsMandatoryOwnership(IClass declaringClass, IProperty property, IReadOnlyList<IClass> chain)
-        {
-            if ((property.QueryIsEnumerable() && !property.QuerySqlRequiresLinkTable()) || property.QuerySqlIsStoredAtBothEnds())
-            {
-                return false;
-            }
-
-            var ownerEnd = property.QueryIsOwnerEnd();
-
-            if (!ownerEnd && !property.IsComposite)
-            {
-                return false;
-            }
-
-            var partType = ownerEnd ? declaringClass : property.Type;
-            var required = ownerEnd ? !property.QueryIsNullable() : property.Opposite is { Lower: > 0 };
-
-            return required && chain.Any(chainClass => string.Equals(chainClass.XmiId, partType?.XmiId, StringComparison.Ordinal));
-        }
-
-        /// <summary>
         /// Deduplicates and deterministically orders resolved direct UML generalizations.
         /// </summary>
         /// <param name="umlClass">
@@ -431,8 +394,8 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
-            /// Queries the managed references of the class and its ancestors to which the server assigns the acting user's identifier when an
-            /// object is created.
+            /// Queries the managed references declared by the class to which the server assigns the acting user's identifier when an object is
+            /// created.
             /// </summary>
             /// <returns>
             /// The single managed references whose <c>onAction</c> includes <c>OnCreate</c>, deduplicated and deterministically ordered.
@@ -447,14 +410,14 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             {
                 ArgumentNullException.ThrowIfNull(umlClass);
 
-                return umlClass.QueryDtoImplementationProperties()
+                return umlClass.QueryDtoInterfaceProperties()
                     .Where(property => property.QueryIsAssignedOnCreate() && property.QueryIsAssignedReference())
                     .ToArray();
             }
 
             /// <summary>
-            /// Queries the managed references of the class and its ancestors to which the server assigns the acting user's identifier when an
-            /// object is updated.
+            /// Queries the managed references declared by the class to which the server assigns the acting user's identifier when an object is
+            /// updated.
             /// </summary>
             /// <returns>
             /// The single managed references whose <c>onAction</c> includes <c>OnUpdate</c>, deduplicated and deterministically ordered.
@@ -469,7 +432,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             {
                 ArgumentNullException.ThrowIfNull(umlClass);
 
-                return umlClass.QueryDtoImplementationProperties()
+                return umlClass.QueryDtoInterfaceProperties()
                     .Where(property => property.QueryIsAssignedOnUpdate() && property.QueryIsAssignedReference())
                     .ToArray();
             }
@@ -638,7 +601,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
-            /// Queries the references of the class and its ancestors that point to a composite owner: the single navigable opposites of composite
+            /// Queries the references declared by the class that point to a composite owner: the single navigable opposites of composite
             /// properties.
             /// </summary>
             /// <returns>
@@ -651,13 +614,13 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             {
                 ArgumentNullException.ThrowIfNull(umlClass);
 
-                return umlClass.QueryDtoImplementationProperties()
+                return umlClass.QueryDtoInterfaceProperties()
                     .Where(property => property.Type is IClass && property.QueryIsOwnerEnd())
                     .ToArray();
             }
 
             /// <summary>
-            /// Queries the composite properties of the class and its ancestors, which hold the class's parts.
+            /// Queries the composite properties declared by the class, which hold the class's parts.
             /// </summary>
             /// <returns>
             /// The composite references, scalar or collection, deduplicated and deterministically ordered; empty when the class has none.
@@ -669,13 +632,13 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             {
                 ArgumentNullException.ThrowIfNull(umlClass);
 
-                return umlClass.QueryDtoImplementationProperties()
+                return umlClass.QueryDtoInterfaceProperties()
                     .Where(property => property.Type is IClass && property.IsComposite)
                     .ToArray();
             }
 
             /// <summary>
-            /// Queries the references of the class and its ancestors that are neither composite nor a reference to a composite owner.
+            /// Queries the references declared by the class that are neither composite nor a reference to a composite owner.
             /// </summary>
             /// <returns>
             /// The other references, deduplicated and deterministically ordered; empty when the class has none.
@@ -687,7 +650,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             {
                 ArgumentNullException.ThrowIfNull(umlClass);
 
-                return umlClass.QueryDtoImplementationProperties()
+                return umlClass.QueryDtoInterfaceProperties()
                     .Where(property => property.Type is IClass && !property.IsComposite && !property.QueryIsOwnerEnd())
                     .ToArray();
             }
@@ -709,12 +672,31 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
                 var chain = umlClass.QuerySqlInheritanceChain();
 
                 return QueryModelClasses(umlClass)
-                    .Any(modelClass => modelClass.QuerySqlReferenceProperties().Any(property => QueryIsMandatoryOwnership(modelClass, property, chain)));
+                    .SelectMany(modelClass => modelClass.QuerySqlReferenceProperties())
+                    .Select(property => property.QueryCompositeOwnership())
+                    .Any(ownership => ownership is { IsRequired: true } && chain.Any(chainClass => string.Equals(chainClass.XmiId, ownership.Value.PartType.XmiId, StringComparison.Ordinal)));
             }
 
             /// <summary>
-            /// Queries the composite properties of the class and its ancestors whose lower bound requires at least one part and whose part the
-            /// server creates when an object is created without it, because every required value of the part has a source. A required part
+            /// Determines whether the class is the first of its inheritance chain whose objects are required by modeled multiplicity to have a
+            /// composite owner: the class requires an owner and its direct parent does not.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the class requires an owner and no ancestor does.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            public bool QueryIntroducesRequiredOwner()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.QueryRequiresOwner() && !umlClass.QueryGeneralizations().Any(parent => parent.QueryRequiresOwner());
+            }
+
+            /// <summary>
+            /// Queries the composite properties declared by the class whose lower bound requires at least one part and whose part the server
+            /// creates when an object is created without it, because every required value of the part has a source. A required part
             /// without such a source is supplied by the request and is not returned.
             /// </summary>
             /// <returns>

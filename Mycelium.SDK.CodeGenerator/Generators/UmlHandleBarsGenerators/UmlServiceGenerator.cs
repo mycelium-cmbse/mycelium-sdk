@@ -16,8 +16,8 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
     using uml4net.xmi.Readers;
 
     /// <summary>
-    /// Generates one Functional Data service per concrete Fabric class, each deriving from the base service that Fabric hand-writes, and the
-    /// service provider that resolves the service of a class kind.
+    /// Generates one Functional Data service per Fabric class, abstract classes included, following the UML generalizations down from the base
+    /// service that Fabric hand-writes, and the service provider that resolves the service of a concrete class kind.
     /// </summary>
     public sealed class UmlServiceGenerator : UmlHandleBarsGenerator
     {
@@ -43,8 +43,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         /// The parsed UML model from which the Fabric package is selected.
         /// </param>
         /// <param name="outputDirectory">
-        /// The staging directory to which one <c>&lt;ConcreteClass&gt;Service.cs</c> per concrete class and <c>ThingServiceProvider.cs</c> are
-        /// written.
+        /// The staging directory to which one <c>&lt;Class&gt;Service.cs</c> per class and <c>ThingServiceProvider.cs</c> are written.
         /// </param>
         /// <returns>
         /// A task representing the asynchronous generation operation.
@@ -53,8 +52,8 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         /// Thrown when <paramref name="xmiReaderResult" /> or <paramref name="outputDirectory" /> is <see langword="null" />.
         /// </exception>
         /// <exception cref="InvalidOperationException">
-        /// Thrown when the model does not contain exactly one Fabric package, or when a required composite property has an abstract type; nothing
-        /// is written in either case.
+        /// Thrown when the model does not contain exactly one Fabric package, when a class has more than one parent or a concrete parent, or when a
+        /// required composite property has an abstract type; nothing is written in any case.
         /// </exception>
         public override async Task GenerateAsync(XmiReaderResult xmiReaderResult, DirectoryInfo outputDirectory)
         {
@@ -65,7 +64,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
 
             var concreteClasses = QueryConcreteClasses(payload.Classes);
 
-            var generatedFiles = concreteClasses
+            var generatedFiles = payload.Classes
                 .Select(this.RenderService)
                 .Append(this.RenderServiceProvider(concreteClasses))
                 .OrderBy(generatedFile => generatedFile.FileName, StringComparer.Ordinal)
@@ -106,19 +105,35 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         }
 
         /// <summary>
-        /// Renders the service of one concrete class without writing it, after checking that no required part of the class has an abstract type.
+        /// Renders the service of one class without writing it, after checking that the class has at most one parent, that its parent is abstract,
+        /// and that no required part the class declares has an abstract type.
         /// </summary>
         /// <param name="umlClass">
-        /// The concrete UML class whose objects the service serves.
+        /// The UML class whose service is rendered: generic and abstract for an abstract class, serving the objects of a concrete class otherwise.
         /// </param>
         /// <returns>
-        /// The <c>&lt;ConcreteClass&gt;Service.cs</c> filename and its formatted source.
+        /// The <c>&lt;Class&gt;Service.cs</c> filename and its formatted source.
         /// </returns>
         /// <exception cref="InvalidOperationException">
-        /// Thrown when a required composite property of the class has an abstract type.
+        /// Thrown when the class has more than one parent or a concrete parent, whose service is not generic, or when a required composite property
+        /// of the class has an abstract type.
         /// </exception>
         private GeneratedFile RenderService(IClass umlClass)
         {
+            var parents = umlClass.QueryGeneralizations();
+
+            if (parents.Count > 1)
+            {
+                throw new InvalidOperationException(
+                    $"Class '{umlClass.Name}' has more than one parent ({string.Join(", ", parents.Select(parent => $"'{parent.Name}'"))}), so its service cannot derive from the service of its parent.");
+            }
+
+            if (parents is [{ IsAbstract: false } concreteParent])
+            {
+                throw new InvalidOperationException(
+                    $"Class '{umlClass.Name}' specializes the concrete class '{concreteParent.Name}', whose service is not generic, so its service cannot derive from it.");
+            }
+
             _ = umlClass.QueryRequiredPartProperties();
 
             var generatedCode = this.CodeCleanup(this.Templates[ServiceTemplateName](umlClass));

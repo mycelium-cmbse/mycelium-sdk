@@ -309,8 +309,8 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
         }
 
         /// <summary>
-        /// Determines whether a property is a single enumeration value, which a created part receives as its modeled default value or the
-        /// enumeration's first literal.
+        /// Determines whether a property is a single enumeration value, which a created part receives as its modeled default value or keeps as its
+        /// C# default, the enumeration's first literal.
         /// </summary>
         /// <param name="partProperty">
         /// The property of the part's type.
@@ -378,7 +378,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
 
             /// <summary>
             /// Queries the properties of a part created for this required composite property that receive a value other than their C# default:
-            /// those with a modeled default value, and required enumerations, which take their first literal.
+            /// those with a modeled default value. Every other property keeps its C# default.
             /// </summary>
             /// <returns>
             /// The part's properties that receive a value, deduplicated and deterministically ordered.
@@ -393,18 +393,13 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             {
                 ArgumentNullException.ThrowIfNull(property);
 
-                var partClass = QueryCreatedPartClass(property);
-                var ownerReference = property.QueryCreatedPartOwnerReference();
-
-                return partClass.QueryDtoImplementationProperties()
-                    .Where(partProperty => partProperty.QueryHasDefaultValue() ||
-                        (!QueryHasImplicitSource(partProperty, ownerReference) && QueryIsSingleEnumeration(partProperty)))
+                return QueryCreatedPartClass(property).QueryDtoImplementationProperties()
+                    .Where(partProperty => partProperty.QueryHasDefaultValue())
                     .ToArray();
             }
 
             /// <summary>
-            /// Queries the C# expression of the value that a created part receives for this property: its modeled default value or, for a required
-            /// enumeration without one, the enumeration's first literal.
+            /// Queries the C# expression of the value that a created part receives for this property: its modeled default value.
             /// </summary>
             /// <returns>
             /// The C# expression of the value.
@@ -413,21 +408,15 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             /// Thrown when the property is <see langword="null" />.
             /// </exception>
             /// <exception cref="InvalidOperationException">
-            /// Thrown when the property has no modeled default value and is not an enumeration with a literal, or when its default value cannot be
-            /// written as C#.
+            /// Thrown when the property has no modeled default value, or when its default value cannot be written as C#.
             /// </exception>
             public string QueryCreatedPartValue()
             {
                 ArgumentNullException.ThrowIfNull(property);
 
-                if (property.QueryHasDefaultValue())
-                {
-                    return QueryCSharpDefaultValue(property);
-                }
-
-                return property.Type is IEnumeration enumeration && enumeration.OwnedLiteral.FirstOrDefault() is { } firstLiteral
-                    ? $"{MapNamedType(enumeration.Name, property)}.{ReservedCSharpNameMapper.Map(firstLiteral.Name)}"
-                    : throw new InvalidOperationException($"Property '{property.Describe()}' has no modeled default value and no first enumeration literal.");
+                return property.QueryHasDefaultValue()
+                    ? QueryCSharpDefaultValue(property)
+                    : throw new InvalidOperationException($"Property '{property.Describe()}' has no modeled default value.");
             }
 
             /// <summary>
@@ -677,6 +666,35 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
                 ArgumentNullException.ThrowIfNull(property);
 
                 return property.IsComposite && !property.QueryIsEnumerable() && property.QuerySqlScalarOpposite() is not null;
+            }
+
+            /// <summary>
+            /// Queries the composite ownership that a class-owned reference stores, by the mandatory-owner rule of the SQL schema: a reference
+            /// stored through its opposite, the owner end of a composition stored at both ends and a reference that is neither composite nor a
+            /// reference to a composite owner store none. The part type is the declaring class of an owner reference and the type of a composite
+            /// property. An owner reference makes the ownership required when it is not optional, and a composite property when its opposite end
+            /// has a lower bound of at least one.
+            /// </summary>
+            /// <returns>
+            /// The part type and whether the ownership is required, or <see langword="null" /> when the reference stores no composite ownership.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the property is <see langword="null" />.
+            /// </exception>
+            public (IClass PartType, bool IsRequired)? QueryCompositeOwnership()
+            {
+                ArgumentNullException.ThrowIfNull(property);
+
+                var ownerEnd = property.QueryIsOwnerEnd();
+
+                if (property.QuerySqlIsStoredThroughOpposite() || property.QuerySqlIsStoredAtBothEnds() || (!property.IsComposite && !ownerEnd))
+                {
+                    return null;
+                }
+
+                return ownerEnd
+                    ? ((IClass)property.Owner, !property.QueryIsNullable())
+                    : ((IClass)property.Type, property.Opposite is { Lower: > 0 });
             }
 
             /// <summary>

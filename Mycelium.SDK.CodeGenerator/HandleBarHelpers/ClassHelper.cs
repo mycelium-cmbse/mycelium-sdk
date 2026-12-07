@@ -236,7 +236,8 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         }
 
         /// <summary>
-        /// Registers the class helpers that select the ownership, reference, required-part and managed-reference content of a generated service.
+        /// Registers the class helpers that select the base class and the ownership, reference, required-part and managed-reference content of a
+        /// generated service.
         /// </summary>
         /// <param name="handlebars">
         /// The Handlebars environment in which the service class helpers are registered.
@@ -257,8 +258,18 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             handlebars.RegisterHelper("Class.QueryNonCompositionReferenceProperties",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryNonCompositionReferenceProperties}}").QueryNonCompositionReferenceProperties());
 
-            handlebars.RegisterHelper("Class.QueryRequiresOwner",
-                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryRequiresOwner}}").QueryRequiresOwner());
+            handlebars.RegisterHelper("Class.QueryIntroducesRequiredOwner",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryIntroducesRequiredOwner}}").QueryIntroducesRequiredOwner());
+
+            handlebars.RegisterHelper("Class.WriteServiceBaseClass", (writer, _, arguments) =>
+            {
+                var umlClass = arguments.QuerySingle<IClass>("{{Class.WriteServiceBaseClass}}");
+                var parent = umlClass.QueryGeneralizations().SingleOrDefault();
+                var typeArgument = umlClass.IsAbstract ? "TThing" : QueryGeneratedInterfaceIdentifier(umlClass);
+                var baseIdentifier = parent == null ? "ServiceBase" : ReservedCSharpNameMapper.Map($"{parent.Name}Service");
+
+                writer.WriteSafeString($"{baseIdentifier}<{typeArgument}>");
+            });
 
             handlebars.RegisterHelper("Class.QueryRequiredPartProperties",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryRequiredPartProperties}}").QueryRequiredPartProperties());
