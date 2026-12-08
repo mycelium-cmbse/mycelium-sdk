@@ -78,24 +78,23 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         protected override bool RequiresOwner => true;
 
         /// <summary>
-        /// Queries the composite owners that an object of this class references, those of its ancestors first.
+        /// Collects the composite owners that an object of this class references, after those of its ancestors.
         /// </summary>
         /// <param name="thing">
-        /// The object whose owner references are read.
+        /// The object whose owner references are collected.
         /// </param>
-        /// <returns>
-        /// The DTO type of each owner reference with the identifier it holds; empty identifiers and absent references are skipped.
-        /// </returns>
-        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryOwnerIds(IFunctionalProjectPolicy thing)
+        /// <param name="idsByType">
+        /// The identifiers collected so far, grouped by DTO type, to which each identifier is added under the DTO type of its property;
+        /// empty identifiers and absent references are skipped.
+        /// </param>
+        protected override void CollectOwnerIds(IFunctionalProjectPolicy thing, Dictionary<Type, HashSet<Guid>> idsByType)
         {
-            List<(Type DtoType, Guid Id)> ids = [.. base.QueryOwnerIds(thing)];
+            base.CollectOwnerIds(thing, idsByType);
 
             if (thing.OwningProject != Guid.Empty)
             {
-                ids.Add((typeof(IFunctionalProject), thing.OwningProject));
+                idsByType.AddId(typeof(IFunctionalProject), thing.OwningProject);
             }
-
-            return ids;
         }
     }
 }

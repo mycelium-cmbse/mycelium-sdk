@@ -78,53 +78,63 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         protected override bool RequiresOwner => true;
 
         /// <summary>
-        /// Queries the composite owners that an object of this class references, those of its ancestors first.
+        /// Collects the composite owners that an object of this class references, after those of its ancestors.
         /// </summary>
         /// <param name="thing">
-        /// The object whose owner references are read.
+        /// The object whose owner references are collected.
         /// </param>
-        /// <returns>
-        /// The DTO type of each owner reference with the identifier it holds; empty identifiers and absent references are skipped.
-        /// </returns>
-        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryOwnerIds(IFunctionalProject thing)
+        /// <param name="idsByType">
+        /// The identifiers collected so far, grouped by DTO type, to which each identifier is added under the DTO type of its property;
+        /// empty identifiers and absent references are skipped.
+        /// </param>
+        protected override void CollectOwnerIds(IFunctionalProject thing, Dictionary<Type, HashSet<Guid>> idsByType)
         {
-            List<(Type DtoType, Guid Id)> ids = [.. base.QueryOwnerIds(thing)];
+            base.CollectOwnerIds(thing, idsByType);
 
             if (thing.OwningOrganization != Guid.Empty)
             {
-                ids.Add((typeof(IOrganization), thing.OwningOrganization));
+                idsByType.AddId(typeof(IOrganization), thing.OwningOrganization);
             }
-
-            return ids;
         }
 
         /// <summary>
-        /// Queries the parts that an object of this class holds through its composite properties, those of its ancestors first.
+        /// Collects the parts that an object of this class holds through its composite properties, after those of its ancestors.
         /// </summary>
         /// <param name="thing">
-        /// The object whose parts are read.
+        /// The object whose parts are collected.
         /// </param>
-        /// <returns>
-        /// The DTO type of each composite property with each identifier it holds; empty identifiers and absent parts are skipped.
-        /// </returns>
-        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryPartIds(IFunctionalProject thing)
+        /// <param name="idsByType">
+        /// The identifiers collected so far, grouped by DTO type, to which each identifier is added under the DTO type of its property;
+        /// empty identifiers and absent references are skipped.
+        /// </param>
+        protected override void CollectPartIds(IFunctionalProject thing, Dictionary<Type, HashSet<Guid>> idsByType)
         {
-            List<(Type DtoType, Guid Id)> ids = [.. base.QueryPartIds(thing)];
+            base.CollectPartIds(thing, idsByType);
 
-            ids.AddRange((thing.BranchRules ?? []).Where(id => id != Guid.Empty).Select(id => (typeof(IBranchProtectionRule), id)));
+            foreach (var id in (thing.BranchRules ?? []).Where(id => id != Guid.Empty))
+            {
+                idsByType.AddId(typeof(IBranchProtectionRule), id);
+            }
 
-            ids.AddRange((thing.Defines ?? []).Where(id => id != Guid.Empty).Select(id => (typeof(IOwnership), id)));
+            foreach (var id in (thing.Defines ?? []).Where(id => id != Guid.Empty))
+            {
+                idsByType.AddId(typeof(IOwnership), id);
+            }
 
-            ids.AddRange((thing.Involves ?? []).Where(id => id != Guid.Empty).Select(id => (typeof(IProjectMember), id)));
+            foreach (var id in (thing.Involves ?? []).Where(id => id != Guid.Empty))
+            {
+                idsByType.AddId(typeof(IProjectMember), id);
+            }
 
             if (thing.Policy != Guid.Empty)
             {
-                ids.Add((typeof(IFunctionalProjectPolicy), thing.Policy));
+                idsByType.AddId(typeof(IFunctionalProjectPolicy), thing.Policy);
             }
 
-            ids.AddRange((thing.Reviews ?? []).Where(id => id != Guid.Empty).Select(id => (typeof(IReview), id)));
-
-            return ids;
+            foreach (var id in (thing.Reviews ?? []).Where(id => id != Guid.Empty))
+            {
+                idsByType.AddId(typeof(IReview), id);
+            }
         }
 
         /// <summary>

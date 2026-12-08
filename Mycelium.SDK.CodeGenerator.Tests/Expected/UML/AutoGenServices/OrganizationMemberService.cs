@@ -78,45 +78,43 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         protected override bool RequiresOwner => true;
 
         /// <summary>
-        /// Queries the composite owners that an object of this class references, those of its ancestors first.
+        /// Collects the composite owners that an object of this class references, after those of its ancestors.
         /// </summary>
         /// <param name="thing">
-        /// The object whose owner references are read.
+        /// The object whose owner references are collected.
         /// </param>
-        /// <returns>
-        /// The DTO type of each owner reference with the identifier it holds; empty identifiers and absent references are skipped.
-        /// </returns>
-        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryOwnerIds(IOrganizationMember thing)
+        /// <param name="idsByType">
+        /// The identifiers collected so far, grouped by DTO type, to which each identifier is added under the DTO type of its property;
+        /// empty identifiers and absent references are skipped.
+        /// </param>
+        protected override void CollectOwnerIds(IOrganizationMember thing, Dictionary<Type, HashSet<Guid>> idsByType)
         {
-            List<(Type DtoType, Guid Id)> ids = [.. base.QueryOwnerIds(thing)];
+            base.CollectOwnerIds(thing, idsByType);
 
             if (thing.OwningOrganization != Guid.Empty)
             {
-                ids.Add((typeof(IOrganization), thing.OwningOrganization));
+                idsByType.AddId(typeof(IOrganization), thing.OwningOrganization);
             }
-
-            return ids;
         }
 
         /// <summary>
-        /// Queries the objects that an object of this class references other than by composition, those of its ancestors first.
+        /// Collects the objects that an object of this class references other than by composition, after those of its ancestors.
         /// </summary>
         /// <param name="thing">
-        /// The object whose references are read.
+        /// The object whose references are collected.
         /// </param>
-        /// <returns>
-        /// The DTO type of each reference with each identifier it holds; empty identifiers and absent references are skipped.
-        /// </returns>
-        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryReferencedIds(IOrganizationMember thing)
+        /// <param name="idsByType">
+        /// The identifiers collected so far, grouped by DTO type, to which each identifier is added under the DTO type of its property;
+        /// empty identifiers and absent references are skipped.
+        /// </param>
+        protected override void CollectReferencedIds(IOrganizationMember thing, Dictionary<Type, HashSet<Guid>> idsByType)
         {
-            List<(Type DtoType, Guid Id)> ids = [.. base.QueryReferencedIds(thing)];
+            base.CollectReferencedIds(thing, idsByType);
 
             if (thing.User != Guid.Empty)
             {
-                ids.Add((typeof(IUser), thing.User));
+                idsByType.AddId(typeof(IUser), thing.User);
             }
-
-            return ids;
         }
     }
 }

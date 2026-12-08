@@ -78,42 +78,43 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         protected override bool RequiresOwner => true;
 
         /// <summary>
-        /// Queries the composite owners that an object of this class references, those of its ancestors first.
+        /// Collects the composite owners that an object of this class references, after those of its ancestors.
         /// </summary>
         /// <param name="thing">
-        /// The object whose owner references are read.
+        /// The object whose owner references are collected.
         /// </param>
-        /// <returns>
-        /// The DTO type of each owner reference with the identifier it holds; empty identifiers and absent references are skipped.
-        /// </returns>
-        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryOwnerIds(IComment thing)
+        /// <param name="idsByType">
+        /// The identifiers collected so far, grouped by DTO type, to which each identifier is added under the DTO type of its property;
+        /// empty identifiers and absent references are skipped.
+        /// </param>
+        protected override void CollectOwnerIds(IComment thing, Dictionary<Type, HashSet<Guid>> idsByType)
         {
-            List<(Type DtoType, Guid Id)> ids = [.. base.QueryOwnerIds(thing)];
+            base.CollectOwnerIds(thing, idsByType);
 
             if (thing.OwningReview != Guid.Empty)
             {
-                ids.Add((typeof(IReview), thing.OwningReview));
+                idsByType.AddId(typeof(IReview), thing.OwningReview);
             }
-
-            return ids;
         }
 
         /// <summary>
-        /// Queries the parts that an object of this class holds through its composite properties, those of its ancestors first.
+        /// Collects the parts that an object of this class holds through its composite properties, after those of its ancestors.
         /// </summary>
         /// <param name="thing">
-        /// The object whose parts are read.
+        /// The object whose parts are collected.
         /// </param>
-        /// <returns>
-        /// The DTO type of each composite property with each identifier it holds; empty identifiers and absent parts are skipped.
-        /// </returns>
-        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryPartIds(IComment thing)
+        /// <param name="idsByType">
+        /// The identifiers collected so far, grouped by DTO type, to which each identifier is added under the DTO type of its property;
+        /// empty identifiers and absent references are skipped.
+        /// </param>
+        protected override void CollectPartIds(IComment thing, Dictionary<Type, HashSet<Guid>> idsByType)
         {
-            List<(Type DtoType, Guid Id)> ids = [.. base.QueryPartIds(thing)];
+            base.CollectPartIds(thing, idsByType);
 
-            ids.AddRange((thing.Replies ?? []).Where(id => id != Guid.Empty).Select(id => (typeof(IReply), id)));
-
-            return ids;
+            foreach (var id in (thing.Replies ?? []).Where(id => id != Guid.Empty))
+            {
+                idsByType.AddId(typeof(IReply), id);
+            }
         }
     }
 }

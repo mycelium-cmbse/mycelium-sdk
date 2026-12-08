@@ -75,24 +75,23 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         }
 
         /// <summary>
-        /// Queries the objects that an object of this class references other than by composition, those of its ancestors first.
+        /// Collects the objects that an object of this class references other than by composition, after those of its ancestors.
         /// </summary>
         /// <param name="thing">
-        /// The object whose references are read.
+        /// The object whose references are collected.
         /// </param>
-        /// <returns>
-        /// The DTO type of each reference with each identifier it holds; empty identifiers and absent references are skipped.
-        /// </returns>
-        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryReferencedIds(TThing thing)
+        /// <param name="idsByType">
+        /// The identifiers collected so far, grouped by DTO type, to which each identifier is added under the DTO type of its property;
+        /// empty identifiers and absent references are skipped.
+        /// </param>
+        protected override void CollectReferencedIds(TThing thing, Dictionary<Type, HashSet<Guid>> idsByType)
         {
-            List<(Type DtoType, Guid Id)> ids = [.. base.QueryReferencedIds(thing)];
+            base.CollectReferencedIds(thing, idsByType);
 
             if (thing.Invitee.GetValueOrDefault() != Guid.Empty)
             {
-                ids.Add((typeof(IUser), thing.Invitee.Value));
+                idsByType.AddId(typeof(IUser), thing.Invitee.Value);
             }
-
-            return ids;
         }
     }
 }

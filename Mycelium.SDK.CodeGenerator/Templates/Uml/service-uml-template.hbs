@@ -3,17 +3,20 @@
 {{ #each this as | property | }}
 
 {{ #if (#Property.QueryIsEnumerable property) }}
-            ids.AddRange((thing.{{ #Property.WritePropertyName property }} ?? []).Where(id => id != Guid.Empty).Select(id => (typeof({{ #Class.WriteDtoInterfaceIdentifier property.Type }}), id)));
+            foreach (var id in (thing.{{ #Property.WritePropertyName property }} ?? []).Where(id => id != Guid.Empty))
+            {
+                idsByType.AddId(typeof({{ #Class.WriteDtoInterfaceIdentifier property.Type }}), id);
+            }
 {{ else }}
 {{ #if (#Property.QueryIsNullable property) }}
             if (thing.{{ #Property.WritePropertyName property }}.GetValueOrDefault() != Guid.Empty)
             {
-                ids.Add((typeof({{ #Class.WriteDtoInterfaceIdentifier property.Type }}), thing.{{ #Property.WritePropertyName property }}.Value));
+                idsByType.AddId(typeof({{ #Class.WriteDtoInterfaceIdentifier property.Type }}), thing.{{ #Property.WritePropertyName property }}.Value);
             }
 {{ else }}
             if (thing.{{ #Property.WritePropertyName property }} != Guid.Empty)
             {
-                ids.Add((typeof({{ #Class.WriteDtoInterfaceIdentifier property.Type }}), thing.{{ #Property.WritePropertyName property }}));
+                idsByType.AddId(typeof({{ #Class.WriteDtoInterfaceIdentifier property.Type }}), thing.{{ #Property.WritePropertyName property }});
             }
 {{ /if }}
 {{ /if }}
@@ -135,64 +138,61 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         {{ #if (#Class.QueryOwnerReferenceProperties this) }}
 
         /// <summary>
-        /// Queries the composite owners that an object of this class references, those of its ancestors first.
+        /// Collects the composite owners that an object of this class references, after those of its ancestors.
         /// </summary>
         /// <param name="thing">
-        /// The object whose owner references are read.
+        /// The object whose owner references are collected.
         /// </param>
-        /// <returns>
-        /// The DTO type of each owner reference with the identifier it holds; empty identifiers and absent references are skipped.
-        /// </returns>
-        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryOwnerIds({{> service-thing-type }} thing)
+        /// <param name="idsByType">
+        /// The identifiers collected so far, grouped by DTO type, to which each identifier is added under the DTO type of its property;
+        /// empty identifiers and absent references are skipped.
+        /// </param>
+        protected override void CollectOwnerIds({{> service-thing-type }} thing, Dictionary<Type, HashSet<Guid>> idsByType)
         {
-            List<(Type DtoType, Guid Id)> ids = [.. base.QueryOwnerIds(thing)];
+            base.CollectOwnerIds(thing, idsByType);
 {{ #with (#Class.QueryOwnerReferenceProperties this) as | references | }}
 {{> service-reference-ids references }}
 {{ /with }}
-
-            return ids;
         }
         {{ /if }}
         {{ #if (#Class.QueryPartProperties this) }}
 
         /// <summary>
-        /// Queries the parts that an object of this class holds through its composite properties, those of its ancestors first.
+        /// Collects the parts that an object of this class holds through its composite properties, after those of its ancestors.
         /// </summary>
         /// <param name="thing">
-        /// The object whose parts are read.
+        /// The object whose parts are collected.
         /// </param>
-        /// <returns>
-        /// The DTO type of each composite property with each identifier it holds; empty identifiers and absent parts are skipped.
-        /// </returns>
-        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryPartIds({{> service-thing-type }} thing)
+        /// <param name="idsByType">
+        /// The identifiers collected so far, grouped by DTO type, to which each identifier is added under the DTO type of its property;
+        /// empty identifiers and absent references are skipped.
+        /// </param>
+        protected override void CollectPartIds({{> service-thing-type }} thing, Dictionary<Type, HashSet<Guid>> idsByType)
         {
-            List<(Type DtoType, Guid Id)> ids = [.. base.QueryPartIds(thing)];
+            base.CollectPartIds(thing, idsByType);
 {{ #with (#Class.QueryPartProperties this) as | references | }}
 {{> service-reference-ids references }}
 {{ /with }}
-
-            return ids;
         }
         {{ /if }}
         {{ #if (#Class.QueryNonCompositionReferenceProperties this) }}
 
         /// <summary>
-        /// Queries the objects that an object of this class references other than by composition, those of its ancestors first.
+        /// Collects the objects that an object of this class references other than by composition, after those of its ancestors.
         /// </summary>
         /// <param name="thing">
-        /// The object whose references are read.
+        /// The object whose references are collected.
         /// </param>
-        /// <returns>
-        /// The DTO type of each reference with each identifier it holds; empty identifiers and absent references are skipped.
-        /// </returns>
-        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryReferencedIds({{> service-thing-type }} thing)
+        /// <param name="idsByType">
+        /// The identifiers collected so far, grouped by DTO type, to which each identifier is added under the DTO type of its property;
+        /// empty identifiers and absent references are skipped.
+        /// </param>
+        protected override void CollectReferencedIds({{> service-thing-type }} thing, Dictionary<Type, HashSet<Guid>> idsByType)
         {
-            List<(Type DtoType, Guid Id)> ids = [.. base.QueryReferencedIds(thing)];
+            base.CollectReferencedIds(thing, idsByType);
 {{ #with (#Class.QueryNonCompositionReferenceProperties this) as | references | }}
 {{> service-reference-ids references }}
 {{ /with }}
-
-            return ids;
         }
         {{ /if }}
         {{ #if (#Class.QueryRequiredPartProperties this) }}

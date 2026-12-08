@@ -73,28 +73,33 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         }
 
         /// <summary>
-        /// Queries the parts that an object of this class holds through its composite properties, those of its ancestors first.
+        /// Collects the parts that an object of this class holds through its composite properties, after those of its ancestors.
         /// </summary>
         /// <param name="thing">
-        /// The object whose parts are read.
+        /// The object whose parts are collected.
         /// </param>
-        /// <returns>
-        /// The DTO type of each composite property with each identifier it holds; empty identifiers and absent parts are skipped.
-        /// </returns>
-        protected override IReadOnlyList<(Type DtoType, Guid Id)> QueryPartIds(IOrganization thing)
+        /// <param name="idsByType">
+        /// The identifiers collected so far, grouped by DTO type, to which each identifier is added under the DTO type of its property;
+        /// empty identifiers and absent references are skipped.
+        /// </param>
+        protected override void CollectPartIds(IOrganization thing, Dictionary<Type, HashSet<Guid>> idsByType)
         {
-            List<(Type DtoType, Guid Id)> ids = [.. base.QueryPartIds(thing)];
+            base.CollectPartIds(thing, idsByType);
 
-            ids.AddRange((thing.InvolvedUser ?? []).Where(id => id != Guid.Empty).Select(id => (typeof(IOrganizationMember), id)));
+            foreach (var id in (thing.InvolvedUser ?? []).Where(id => id != Guid.Empty))
+            {
+                idsByType.AddId(typeof(IOrganizationMember), id);
+            }
 
             if (thing.Policy != Guid.Empty)
             {
-                ids.Add((typeof(IOrganizationPolicy), thing.Policy));
+                idsByType.AddId(typeof(IOrganizationPolicy), thing.Policy);
             }
 
-            ids.AddRange((thing.Projects ?? []).Where(id => id != Guid.Empty).Select(id => (typeof(IFunctionalProject), id)));
-
-            return ids;
+            foreach (var id in (thing.Projects ?? []).Where(id => id != Guid.Empty))
+            {
+                idsByType.AddId(typeof(IFunctionalProject), id);
+            }
         }
 
         /// <summary>
