@@ -15,7 +15,7 @@ namespace Mycelium.SDK.REST
     using ErrorOr;
 
     /// <summary>
-    /// The errors that the <see cref="SessionService" /> returns instead of throwing. An error caused by an exception carries
+    /// The errors that the session and commit services return instead of throwing. An error caused by an exception carries
     /// it in its metadata under <see cref="ExceptionKey" />, so that the client can log or inspect it.
     /// </summary>
     public static class SessionErrors
@@ -49,6 +49,29 @@ namespace Mycelium.SDK.REST
         /// The code of the error returned when the request failed for a reason that is not the server's.
         /// </summary>
         public const string FailedCode = "Session.Failed";
+
+        /// <summary>
+        /// The code of the error returned when a commit has no change set or no pending changes.
+        /// </summary>
+        public const string InvalidChangeSetCode = "Session.InvalidChangeSet";
+
+        /// <summary>
+        /// The code of the error returned when the server rejects a commit.
+        /// </summary>
+        public const string RejectedCode = "Session.Rejected";
+
+        /// <summary>
+        /// Gets the error returned when a commit has no change set or no pending changes.
+        /// </summary>
+        public static Error InvalidChangeSet => Error.Validation(InvalidChangeSetCode, "A commit requires a non-empty change set.");
+
+        /// <summary>
+        /// Creates the error returned when the server rejects a commit.
+        /// </summary>
+        /// <param name="message">The reason supplied by the server.</param>
+        /// <param name="exception">The exception carrying the rejection.</param>
+        /// <returns>The rejection with its server message and original exception.</returns>
+        public static Error Rejected(string message, Exception exception) => Error.Validation(RejectedCode, message, Metadata(exception));
 
         /// <summary>
         /// Gets the error returned when an operation needs an open connection and none is open.
