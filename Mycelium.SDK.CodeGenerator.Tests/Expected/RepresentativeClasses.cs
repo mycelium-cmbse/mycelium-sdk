@@ -13,7 +13,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Expected
 
     /// <summary>
     /// Supplies the class names selected for representative generated-source golden comparisons.
-    /// The selection mirrors the INTERESTING CLASSIFIERS section of Fabric-0.4.1.ModelInspector.txt.
+    /// The selection mirrors the INTERESTING CLASSIFIERS section of Fabric-0.5.0.ModelInspector.txt.
     /// </summary>
     public sealed class RepresentativeClasses : IEnumerable<string>
     {
@@ -27,6 +27,8 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Expected
             "FunctionalProject",
             "FunctionalProjectPolicy",
             "Invitation",
+            "Organization",
+            "OrganizationMember",
             "ProjectMember",
             "User"
         ];

@@ -59,6 +59,11 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         private const string IdentitiesParameter = Mycelium.SDK.CodeGenerator.Extensions.NamedElementExtensions.SqlIdentitiesParameterName;
 
         /// <summary>
+        /// The DAO parameter holding the stored text value of a read by index, from the shared SQL names.
+        /// </summary>
+        private const string IndexValueParameter = Mycelium.SDK.CodeGenerator.Extensions.NamedElementExtensions.SqlIndexValueParameterName;
+
+        /// <summary>
         /// The link-table column holding the owner object's identity, from the shared SQL names.
         /// </summary>
         private const string SourceColumn = Mycelium.SDK.CodeGenerator.Extensions.NamedElementExtensions.SqlLinkSourceColumnName;
@@ -121,6 +126,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             RegisterName(handlebars, "SQL.WriteClassKindColumnName", ClassKindColumn);
             RegisterName(handlebars, "SQL.WriteDataColumnName", DataColumn);
             RegisterName(handlebars, "SQL.WriteIdentitiesParameterName", IdentitiesParameter);
+            RegisterName(handlebars, "SQL.WriteIndexValueParameterName", IndexValueParameter);
             RegisterName(handlebars, "SQL.WriteLinkSourceColumnName", SourceColumn);
             RegisterName(handlebars, "SQL.WriteLinkTargetColumnName", TargetColumn);
             RegisterName(handlebars, "SQL.WriteLinkPositionColumnName", PositionColumn);
@@ -276,12 +282,11 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                         });
                     }
 
-                    if (property.QuerySqlIsStoredAtBothEnds() || (!property.IsComposite && !ownerEnd))
+                    if (property.QueryCompositeOwnership() is not { } ownership)
                     {
                         continue;
                     }
 
-                    var partType = ownerEnd ? umlClass : target;
                     var (owner, part) = (isLink, ownerEnd) switch
                     {
                         (true, _) => (SourceColumn, TargetColumn),
@@ -289,8 +294,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                         (false, false) => (IdentityColumn, column)
                     };
 
-                    var required = ownerEnd ? !property.QueryIsNullable() : property.Opposite is { Lower: > 0 };
-                    roles.Add(new OwnershipRole(storageTable, isLink, owner, part, required, QueryConcreteKinds(orderedClasses, partType), element));
+                    roles.Add(new OwnershipRole(storageTable, isLink, owner, part, ownership.IsRequired, QueryConcreteKinds(orderedClasses, ownership.PartType), element));
                 }
 
                 var parents = new List<object>();

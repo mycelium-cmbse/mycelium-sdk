@@ -16,6 +16,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
     using uml4net.Classification;
     using uml4net.CommonStructure;
     using uml4net.Extensions;
+    using uml4net.Packages;
     using uml4net.StructuredClassifiers;
     using uml4net.Values;
 
@@ -131,6 +132,29 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
                 $"Invariant '{constraint.Describe()}' of class '{umlClass.Describe()}' states uniqueness across all instances ('{invariant}'), but does not " +
                 $"resolve to an «index» property declared by that class. The recognized forms are '{umlClass.Name}.allInstances()->isUnique(v | v.<property>)' " +
                 $"and '{umlClass.Name}.allInstances()->isUnique(<property>)'.");
+        }
+
+        /// <summary>
+        /// Queries every class of the model that contains an element, by walking up to the outermost package and through its nested packages.
+        /// </summary>
+        /// <param name="element">
+        /// An element of the model whose classes are queried.
+        /// </param>
+        /// <returns>
+        /// The classes of every package of the model; empty when the element is not contained in a package.
+        /// </returns>
+        private static IEnumerable<IClass> QueryModelClasses(IElement element)
+        {
+            var root = element;
+
+            while (root.Owner != null)
+            {
+                root = root.Owner;
+            }
+
+            return root is IPackage package
+                ? package.QueryPackages().SelectMany(nestedPackage => nestedPackage.PackagedElement.OfType<IClass>())
+                : [];
         }
 
         /// <summary>
@@ -370,8 +394,8 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
-            /// Queries the managed references of the class and its ancestors to which the server assigns the acting user's identifier when an
-            /// object is created.
+            /// Queries the managed references declared by the class to which the server assigns the acting user's identifier when an object is
+            /// created.
             /// </summary>
             /// <returns>
             /// The single managed references whose <c>onAction</c> includes <c>OnCreate</c>, deduplicated and deterministically ordered.
@@ -386,14 +410,14 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             {
                 ArgumentNullException.ThrowIfNull(umlClass);
 
-                return umlClass.QueryDtoImplementationProperties()
+                return umlClass.QueryDtoInterfaceProperties()
                     .Where(property => property.QueryIsAssignedOnCreate() && property.QueryIsAssignedReference())
                     .ToArray();
             }
 
             /// <summary>
-            /// Queries the managed references of the class and its ancestors to which the server assigns the acting user's identifier when an
-            /// object is updated.
+            /// Queries the managed references declared by the class to which the server assigns the acting user's identifier when an object is
+            /// updated.
             /// </summary>
             /// <returns>
             /// The single managed references whose <c>onAction</c> includes <c>OnUpdate</c>, deduplicated and deterministically ordered.
@@ -408,7 +432,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             {
                 ArgumentNullException.ThrowIfNull(umlClass);
 
-                return umlClass.QueryDtoImplementationProperties()
+                return umlClass.QueryDtoInterfaceProperties()
                     .Where(property => property.QueryIsAssignedOnUpdate() && property.QueryIsAssignedReference())
                     .ToArray();
             }
@@ -517,7 +541,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             /// Queries the names of every parameter that the class's DAO sends, failing when two of them would be the same.
             /// </summary>
             /// <returns>
-            /// The identity, identifier-list, discriminator and document parameter names, followed by the scalar reference column and link-table collection parameter
+            /// The identity, identifier-list, index-value, discriminator and document parameter names, followed by the scalar reference column and link-table collection parameter
             /// names of the inheritance chain, from the root down to the class.
             /// </returns>
             /// <exception cref="ArgumentNullException">
@@ -534,6 +558,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
                 [
                     (NamedElementExtensions.SqlIdentityColumnName, "the identity"),
                     (NamedElementExtensions.SqlIdentitiesParameterName, "the identifier list"),
+                    (NamedElementExtensions.SqlIndexValueParameterName, "the searched index value"),
                     (NamedElementExtensions.SqlClassKindColumnName, "the discriminator"),
                     (NamedElementExtensions.SqlDataColumnName, "the JSON document")
                 ];
@@ -555,6 +580,142 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
                 }
 
                 return [.. parameters.Select(parameter => parameter.Name)];
+            }
+
+            /// <summary>
+            /// Queries the «index» properties of the class and its ancestors, which a read by index searches by their modeled name.
+            /// </summary>
+            /// <returns>
+            /// The indexed properties, deduplicated and deterministically ordered; empty when the class has none.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            public IReadOnlyList<IProperty> QueryIndexedProperties()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.QueryDtoImplementationProperties()
+                    .Where(property => property.QueryIsIndexed())
+                    .ToArray();
+            }
+
+            /// <summary>
+            /// Queries the references declared by the class that point to a composite owner: the single navigable opposites of composite
+            /// properties.
+            /// </summary>
+            /// <returns>
+            /// The owner references, deduplicated and deterministically ordered; empty when the class has none.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            public IReadOnlyList<IProperty> QueryOwnerReferenceProperties()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.QueryDtoInterfaceProperties()
+                    .Where(property => property.Type is IClass && property.QueryIsOwnerEnd())
+                    .ToArray();
+            }
+
+            /// <summary>
+            /// Queries the composite properties declared by the class, which hold the class's parts.
+            /// </summary>
+            /// <returns>
+            /// The composite references, scalar or collection, deduplicated and deterministically ordered; empty when the class has none.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            public IReadOnlyList<IProperty> QueryPartProperties()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.QueryDtoInterfaceProperties()
+                    .Where(property => property.Type is IClass && property.IsComposite)
+                    .ToArray();
+            }
+
+            /// <summary>
+            /// Queries the references declared by the class that are neither composite nor a reference to a composite owner.
+            /// </summary>
+            /// <returns>
+            /// The other references, deduplicated and deterministically ordered; empty when the class has none.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            public IReadOnlyList<IProperty> QueryNonCompositionReferenceProperties()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.QueryDtoInterfaceProperties()
+                    .Where(property => property.Type is IClass && !property.IsComposite && !property.QueryIsOwnerEnd())
+                    .ToArray();
+            }
+
+            /// <summary>
+            /// Determines whether an object of the class is required by modeled multiplicity to have a composite owner, by the rule of the schema's
+            /// mandatory-owner check applied to every reference of the model.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when a mandatory ownership of the model has the class or one of its ancestors as part type.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            public bool QueryRequiresOwner()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                var chain = umlClass.QuerySqlInheritanceChain();
+
+                return QueryModelClasses(umlClass)
+                    .SelectMany(modelClass => modelClass.QuerySqlReferenceProperties())
+                    .Select(property => property.QueryCompositeOwnership())
+                    .Any(ownership => ownership is { IsRequired: true } && chain.Any(chainClass => string.Equals(chainClass.XmiId, ownership.Value.PartType.XmiId, StringComparison.Ordinal)));
+            }
+
+            /// <summary>
+            /// Determines whether the class is the first of its inheritance chain whose objects are required by modeled multiplicity to have a
+            /// composite owner: the class requires an owner and its direct parent does not.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the class requires an owner and no ancestor does.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            public bool QueryIntroducesRequiredOwner()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.QueryRequiresOwner() && !umlClass.QueryGeneralizations().Any(parent => parent.QueryRequiresOwner());
+            }
+
+            /// <summary>
+            /// Queries the composite properties declared by the class whose lower bound requires at least one part and whose part the server
+            /// creates when an object is created without it, because every required value of the part has a source. A required part
+            /// without such a source is supplied by the request and is not returned.
+            /// </summary>
+            /// <returns>
+            /// The required composite properties whose part the server creates, deduplicated and deterministically ordered; empty when the class
+            /// has none.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when a required composite property has an abstract type; the message names the property.
+            /// </exception>
+            public IReadOnlyList<IProperty> QueryRequiredPartProperties()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.QueryPartProperties()
+                    .Where(property => property.Lower > 0 && property.QueryIsCreatedPart())
+                    .ToArray();
             }
 
             /// <summary>
