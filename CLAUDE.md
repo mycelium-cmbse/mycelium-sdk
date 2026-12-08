@@ -275,7 +275,9 @@ Mycelium.SDK.CodeGenerator (net10.0, not packaged)
 Mycelium.SDK.REST (netstandard2.1; net10.0)
   ├── AutoGenRestClient/             - generated Functional Data Service client (Mycelium.SDK.REST)
   ├── FunctionalDataServiceClient.cs - hand-coded request plumbing of the client
-  └── SessionService.cs              - ErrorOr session over the SysML2.NET REST client
+  ├── SessionService.cs              - ErrorOr session over the SysML2.NET REST client
+  ├── CommitService.cs               - ErrorOr submission of one change set as a commit
+  └── ChangeSet.cs                   - identity-keyed pending puts and deletions
 
 Mycelium.SDK.Tests (net10.0)                - runtime contract of the generated SDK
 Mycelium.SDK.REST.Tests (net10.0)           - REST client and session behaviour, over RichardSzalay.MockHttp

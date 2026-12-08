@@ -27,7 +27,7 @@ namespace Mycelium.SDK.REST
         /// </summary>
         /// <param name="projectId">The project to commit to.</param>
         /// <param name="branchId">The branch to commit to.</param>
-        /// <param name="changes">The pending changes; null or empty sets are rejected without sending a request.</param>
+        /// <param name="changes">The pending changes; null, empty or unsupported sets are rejected without sending a request.</param>
         /// <param name="description">The description of the commit.</param>
         /// <param name="cancellationToken">The token that cancels submission.</param>
         /// <returns>The server's commit, or a session error describing the failure.</returns>

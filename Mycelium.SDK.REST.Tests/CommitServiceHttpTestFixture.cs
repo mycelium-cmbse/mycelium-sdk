@@ -35,6 +35,19 @@ namespace Mycelium.SDK.REST.Tests
     {
         private static readonly Uri ServerAddress = new Uri("http://localhost/api");
 
+        private static readonly TestCaseData[] ResponseCases =
+        [
+            new(HttpStatusCode.BadRequest, SessionErrors.RejectedCode),
+            new(HttpStatusCode.Conflict, SessionErrors.RejectedCode),
+            new(HttpStatusCode.PreconditionFailed, SessionErrors.RejectedCode),
+            new(HttpStatusCode.UnprocessableEntity, SessionErrors.RejectedCode),
+            new(HttpStatusCode.Unauthorized, SessionErrors.UnavailableCode),
+            new(HttpStatusCode.Forbidden, SessionErrors.UnavailableCode),
+            new(HttpStatusCode.NotFound, SessionErrors.UnavailableCode),
+            new(HttpStatusCode.TooManyRequests, SessionErrors.UnavailableCode),
+            new(HttpStatusCode.InternalServerError, SessionErrors.UnavailableCode)
+        ];
+
         private MockHttpMessageHandler server;
 
         private Session connection;
@@ -76,7 +89,7 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [Test]
-        public async Task VerifyCommitAsyncSerializesDeletionAsAnExplicitNullPayload()
+        public async Task VerifyThatTheDeletionPayloadIsSerializedAsAnExplicitNull()
         {
             var deletedId = Guid.NewGuid();
             var updatedId = Guid.NewGuid();
@@ -102,7 +115,7 @@ namespace Mycelium.SDK.REST.Tests
             Assert.That(result.IsError, Is.False);
             using var json = JsonDocument.Parse(body);
             var entries = json.RootElement.GetProperty("change").EnumerateArray().ToArray();
-            Assert.That(entries, Has.Length.EqualTo(2));
+            Assert.That(entries, Has.Length.EqualTo(2), "Only the deletion and the last update should be serialized.");
             var deleted = entries.Single(entry => entry.GetProperty("identity").GetProperty("@id").GetGuid() == deletedId);
             var updated = entries.Single(entry => entry.GetProperty("identity").GetProperty("@id").GetGuid() == updatedId);
 
@@ -119,16 +132,8 @@ namespace Mycelium.SDK.REST.Tests
             }
         }
 
-        [TestCase(HttpStatusCode.BadRequest, SessionErrors.RejectedCode)]
-        [TestCase(HttpStatusCode.Conflict, SessionErrors.RejectedCode)]
-        [TestCase(HttpStatusCode.PreconditionFailed, SessionErrors.RejectedCode)]
-        [TestCase(HttpStatusCode.UnprocessableEntity, SessionErrors.RejectedCode)]
-        [TestCase(HttpStatusCode.Unauthorized, SessionErrors.UnavailableCode)]
-        [TestCase(HttpStatusCode.Forbidden, SessionErrors.UnavailableCode)]
-        [TestCase(HttpStatusCode.NotFound, SessionErrors.UnavailableCode)]
-        [TestCase(HttpStatusCode.TooManyRequests, SessionErrors.UnavailableCode)]
-        [TestCase(HttpStatusCode.InternalServerError, SessionErrors.UnavailableCode)]
-        public async Task VerifyCommitAsyncClassifiesTheRealClientErrorResponse(HttpStatusCode status, string expectedCode)
+        [TestCaseSource(nameof(ResponseCases))]
+        public async Task VerifyThatRealClientErrorResponsesReceiveTheExpectedSessionCode(HttpStatusCode status, string expectedCode)
         {
             var changes = new ChangeSet();
             changes.Delete(Guid.NewGuid());

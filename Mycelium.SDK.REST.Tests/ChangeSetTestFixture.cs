@@ -14,11 +14,13 @@ namespace Mycelium.SDK.REST.Tests
 
     using SysML2.NET.PIM.DTO;
 
+    using Package = SysML2.NET.Core.DTO.Kernel.Packages.Package;
+
     [TestFixture]
     public class ChangeSetTestFixture
     {
         [Test]
-        public void VerifyNewSetIsEmpty()
+        public void VerifyThatANewChangeSetIsEmpty()
         {
             var changes = new ChangeSet();
 
@@ -31,7 +33,7 @@ namespace Mycelium.SDK.REST.Tests
 
         [TestCase(true, 1)]
         [TestCase(false, 0)]
-        public void VerifyDeleteAfterPutDistinguishesUpdatesFromCreations(bool exists, int expectedCount)
+        public void VerifyThatDeletingAPutDistinguishesUpdatesFromCreations(bool exists, int expectedCount)
         {
             var id = Guid.NewGuid();
             var changes = new ChangeSet(exists ? [id] : []);
@@ -50,7 +52,7 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [Test]
-        public void VerifyDeleteIsIdempotentAndPutReplacesDeletion()
+        public void VerifyThatRepeatedDeletionAndAReplacementPutKeepOneChange()
         {
             var id = Guid.NewGuid();
             var changes = new ChangeSet([id]);
@@ -62,7 +64,7 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [Test]
-        public void VerifyBaselineIsCopied()
+        public void VerifyThatTheBaselineIsCopied()
         {
             var id = Guid.NewGuid();
             var baseline = new List<Guid> { id };
@@ -75,7 +77,7 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [Test]
-        public void VerifyCancelledCreationStaysCancelledAfterRepeatedDeletionAndRecreation()
+        public void VerifyThatACancelledCreationStaysCancelledAfterRepeatedDeletionAndRecreation()
         {
             var id = Guid.NewGuid();
             var changes = new ChangeSet();
@@ -92,7 +94,7 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [Test]
-        public void VerifyInstancesAreIndependent()
+        public void VerifyThatChangeSetInstancesAreIndependent()
         {
             var first = new ChangeSet();
             var second = new ChangeSet();
@@ -103,7 +105,7 @@ namespace Mycelium.SDK.REST.Tests
 
         [TestCase(true, 1)]
         [TestCase(false, 0)]
-        public void VerifyCreationProvenanceComesFromTheBaselineRatherThanOperationOrder(bool exists, int expectedCount)
+        public void VerifyThatCreationProvenanceComesFromTheBaselineRatherThanOperationOrder(bool exists, int expectedCount)
         {
             var id = Guid.NewGuid();
             var changes = new ChangeSet(exists ? [id] : []);
@@ -120,7 +122,7 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [Test]
-        public void VerifyNullArgumentsAreRejected()
+        public void VerifyThatNullArgumentsAreRejected()
         {
             var changes = new ChangeSet();
 
@@ -128,6 +130,33 @@ namespace Mycelium.SDK.REST.Tests
             {
                 Assert.That(() => new ChangeSet(null), Throws.ArgumentNullException.With.Property("ParamName").EqualTo("existingIds"));
                 Assert.That(() => changes.Put(null), Throws.ArgumentNullException.With.Property("ParamName").EqualTo("data"));
+            }
+        }
+
+        [Test]
+        public void VerifyThatAnEmptyPutIdentityIsRejectedWithoutChangingPendingChanges()
+        {
+            var changes = new ChangeSet();
+            changes.Delete(Guid.NewGuid());
+            var data = new Package { ElementId = Guid.NewGuid().ToString() };
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(() => changes.Put(data), Throws.TypeOf<ArgumentException>().With.Property("ParamName").EqualTo("data"));
+                Assert.That(changes.Count, Is.EqualTo(1));
+            }
+        }
+
+        [Test]
+        public void VerifyThatAnEmptyDeletionIdentityIsRejectedWithoutChangingPendingChanges()
+        {
+            var changes = new ChangeSet();
+            changes.Put(new ExternalData { Id = Guid.NewGuid() });
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(() => changes.Delete(Guid.Empty), Throws.TypeOf<ArgumentException>().With.Property("ParamName").EqualTo("id"));
+                Assert.That(changes.Count, Is.EqualTo(1));
             }
         }
     }

@@ -51,7 +51,7 @@ namespace Mycelium.SDK.REST
         public const string FailedCode = "Session.Failed";
 
         /// <summary>
-        /// The code of the error returned when a commit has no change set or no pending changes.
+        /// The code of the error returned when pending changes cannot form a commit.
         /// </summary>
         public const string InvalidChangeSetCode = "Session.InvalidChangeSet";
 
@@ -64,6 +64,13 @@ namespace Mycelium.SDK.REST
         /// Gets the error returned when a commit has no change set or no pending changes.
         /// </summary>
         public static Error InvalidChangeSet => Error.Validation(InvalidChangeSetCode, "A commit requires a non-empty change set.");
+
+        /// <summary>
+        /// Creates a validation error for a payload without a supported request representation.
+        /// </summary>
+        /// <param name="exception">The mapping failure naming the unsupported payload.</param>
+        /// <returns>The invalid change-set error carrying the mapping failure.</returns>
+        public static Error UnsupportedPayload(NotSupportedException exception) => Error.Validation(InvalidChangeSetCode, exception.Message, Metadata(exception));
 
         /// <summary>
         /// Creates the error returned when the server rejects a commit.

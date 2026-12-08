@@ -10,18 +10,6 @@ project                                                     | Nuget
 ------------------------------------------------------------ | ------------
 [Mycelium.SDK](https://www.nuget.org/packages/Mycelium.SDK) | ![NuGet Version](https://img.shields.io/nuget/v/Mycelium.SDK)
 
-## Committing model changes
-
-`Mycelium.SDK.REST` provides `ICommitService` and `CommitService`, constructed with the caller's `ISessionService`. Open that session before submitting changes.
-
-Create a `ChangeSet(existingIds)` with the pre-existing data identities relevant to the edit. The parameterless constructor is for edits whose put identities are all new. `Put(IData)` replaces any pending change for that identity; `Delete(Guid)` records a null-payload deletion or cancels an uncommitted creation. `Count` and `IsEmpty` describe pending changes.
-
-Payloads must be supported by SysML2.NET's `DataMapper.ToRequest`: SysML element DTOs and its supported PIM data records. Assembled element POCOs are not request payloads in the current SDK. Identity is `IData.Id`; do not infer it from a display name.
-
-`CommitAsync(projectId, branchId, changes, description, cancellationToken)` submits one request and returns `ErrorOr<Commit>`. Null or empty sets return `Session.InvalidChangeSet` without a request. The service classifies HTTP 400, 409, 412 and 422 responses as `Session.Rejected` with the server message; other failures keep the existing session error codes. This is the client's validation/concurrency classification policy: the current OpenAPI contract declares a generic `Error` response and does not prescribe these individual status codes.
-
-The caller owns the set and payloads and must not mutate them during submission. They remain unchanged on success and failure, so a failed submission can be retried. After success, start a new set with the new baseline. The service does not apply the returned commit locally; the caller's notification/apply path owns that operation. Like the session service, change sets are not thread-safe.
-
 ## MessagePack compatibility
 
 MessagePack DTO fields and concrete-type payload groups use positional arrays. Their positions are generated from the model. Deterministic ordering does not guarantee compatibility across model revisions.

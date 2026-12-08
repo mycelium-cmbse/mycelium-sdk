@@ -17,11 +17,12 @@ namespace Mycelium.SDK.REST.Tests
     using System.Threading;
     using System.Threading.Tasks;
 
+    using ErrorOr;
+
     using Microsoft.Extensions.Logging.Abstractions;
 
     using Moq;
 
-    using SysML2.NET.Common;
     using SysML2.NET.Core.DTO.Kernel.Packages;
     using SysML2.NET.PSM;
     using SysML2.NET.PSM.DTO;
@@ -36,13 +37,33 @@ namespace Mycelium.SDK.REST.Tests
     {
         private static readonly Uri ServerAddress = new Uri("http://localhost/api");
 
+        private static readonly TestCaseData[] RejectionCases =
+        [
+            new(HttpStatusCode.BadRequest, "Duplicate name"),
+            new(HttpStatusCode.UnprocessableEntity, "Circular containment"),
+            new(HttpStatusCode.Conflict, "Branch head changed"),
+            new(HttpStatusCode.PreconditionFailed, "Stale revision")
+        ];
+
+        private static readonly TestCaseData[] FailureCases =
+        [
+            new("network", SessionErrors.UnavailableCode),
+            new("server", SessionErrors.UnavailableCode),
+            new("unauthorized", SessionErrors.UnavailableCode),
+            new("notfound", SessionErrors.UnavailableCode),
+            new("json", SessionErrors.UnavailableCode),
+            new("timeout", SessionErrors.UnavailableCode),
+            new("cancelled", SessionErrors.CancelledCode),
+            new("unexpected", SessionErrors.FailedCode)
+        ];
+
         private Mock<ISession> connection;
 
         private Mock<IPsmApiClient> client;
 
         private SessionService session;
 
-        private ICommitService service;
+        private CommitService service;
 
         private Guid projectId;
 
@@ -62,7 +83,7 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [Test]
-        public async Task VerifyCommitAsyncSubmitsOneRequestWithUniqueIdentitiesAndDoesNotApplyTheCommit()
+        public async Task VerifyThatOneRequestCarriesEachIdentityOnceAndTheCommitIsNotApplied()
         {
             await this.session.OpenAsync(ServerAddress);
             using var cancellation = new CancellationTokenSource();
@@ -97,8 +118,8 @@ namespace Mycelium.SDK.REST.Tests
             {
                 Assert.That(result.Value, Is.SameAs(expected));
                 Assert.That(received.Description, Is.EqualTo("Bulk edit"));
-                Assert.That(received.Change, Has.Count.EqualTo(4));
-                Assert.That(received.Change.Select(change => change.Identity.Id), Is.Unique);
+                Assert.That(received.Change, Has.Count.EqualTo(4), "Only the update, deletion, creation and restored payload should remain.");
+                Assert.That(received.Change.Select(change => change.Identity.Id), Is.Unique, "Each identity must appear only once in the commit change set.");
                 Assert.That(received.Change.Single(change => change.Identity.Id == deletedId).Payload, Is.Null);
                 Assert.That(received.Change.Single(change => change.Identity.Id == updatedId).Payload,
                     Is.TypeOf<ExternalDataRequest>().With.Property(nameof(ExternalDataRequest.ResourceIdentifier)).EqualTo("urn:updated"));
@@ -118,7 +139,7 @@ namespace Mycelium.SDK.REST.Tests
 
         [TestCase(true)]
         [TestCase(false)]
-        public async Task VerifyCommitAsyncRejectsMissingOrEmptyChangesWithoutExecuting(bool missing)
+        public async Task VerifyThatMissingOrEmptyChangesAreRejectedWithoutExecuting(bool missing)
         {
             var sessionMock = new Mock<ISessionService>(MockBehavior.Strict);
             var commitService = new CommitService(sessionMock.Object);
@@ -127,11 +148,10 @@ namespace Mycelium.SDK.REST.Tests
 
             Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.InvalidChangeSetCode));
             sessionMock.VerifyNoOtherCalls();
-            this.client.VerifyNoOtherCalls();
         }
 
         [Test]
-        public async Task VerifyCommitAsyncRequiresAnOpenSession()
+        public async Task VerifyThatSubmissionRequiresAnOpenSession()
         {
             var result = await this.service.CommitAsync(this.projectId, this.branchId, CreateChanges(), "Closed");
 
@@ -139,11 +159,8 @@ namespace Mycelium.SDK.REST.Tests
             this.client.VerifyNoOtherCalls();
         }
 
-        [TestCase(HttpStatusCode.BadRequest, "Duplicate name")]
-        [TestCase(HttpStatusCode.UnprocessableEntity, "Circular containment")]
-        [TestCase(HttpStatusCode.Conflict, "Branch head changed")]
-        [TestCase(HttpStatusCode.PreconditionFailed, "Stale revision")]
-        public async Task VerifyCommitAsyncPreservesRejectionsAndAllowsRetry(HttpStatusCode status, string message)
+        [TestCaseSource(nameof(RejectionCases))]
+        public async Task VerifyThatServerRejectionsArePreservedAndTheChangesCanBeRetried(HttpStatusCode status, string message)
         {
             await this.session.OpenAsync(ServerAddress);
             var changes = CreateChanges();
@@ -184,7 +201,7 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [Test]
-        public async Task VerifyCommitAsyncPreservesAnUnstructuredRejectionMessage()
+        public async Task VerifyThatAnUnstructuredRejectionMessageIsPreserved()
         {
             await this.session.OpenAsync(ServerAddress);
             var exception = new PsmApiException(HttpStatusCode.Conflict, null);
@@ -199,15 +216,8 @@ namespace Mycelium.SDK.REST.Tests
             }
         }
 
-        [TestCase("network", SessionErrors.UnavailableCode)]
-        [TestCase("server", SessionErrors.UnavailableCode)]
-        [TestCase("unauthorized", SessionErrors.UnavailableCode)]
-        [TestCase("notfound", SessionErrors.UnavailableCode)]
-        [TestCase("json", SessionErrors.UnavailableCode)]
-        [TestCase("timeout", SessionErrors.UnavailableCode)]
-        [TestCase("cancelled", SessionErrors.CancelledCode)]
-        [TestCase("unexpected", SessionErrors.FailedCode)]
-        public async Task VerifyCommitAsyncKeepsExistingFailureCodes(string failure, string expectedCode)
+        [TestCaseSource(nameof(FailureCases))]
+        public async Task VerifyThatRequestFailuresKeepTheirExistingSessionCodes(string failure, string expectedCode)
         {
             await this.session.OpenAsync(ServerAddress);
             using var cancellation = new CancellationTokenSource();
@@ -243,27 +253,33 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [Test]
-        public async Task VerifyCommitAsyncReturnsAnErrorForAnUnsupportedPayloadWithoutSending()
+        public async Task VerifyThatAnUnsupportedPayloadReturnsValidationWithoutExecutingTheSession()
         {
-            await this.session.OpenAsync(ServerAddress);
-            var payload = new Mock<IData>(MockBehavior.Strict);
-            payload.SetupGet(data => data.Id).Returns(Guid.NewGuid());
+            var sessionMock = new Mock<ISessionService>(MockBehavior.Strict);
+            var commitService = new CommitService(sessionMock.Object);
+            var id = Guid.NewGuid();
+            var payload = new SysML2.NET.Core.POCO.Kernel.Packages.Package { Id = id, ElementId = id.ToString() };
             var changes = new ChangeSet();
-            changes.Put(payload.Object);
+            changes.Put(payload);
 
-            var result = await this.service.CommitAsync(this.projectId, this.branchId, changes, "Unsupported");
+            var result = await commitService.CommitAsync(this.projectId, this.branchId, changes, "Unsupported");
+
+            Assert.That(result.IsError, Is.True);
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.UnavailableCode));
+                Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.InvalidChangeSetCode));
+                Assert.That(result.FirstError.Type, Is.EqualTo(ErrorType.Validation));
+                Assert.That(result.FirstError.Description, Does.Contain(nameof(Package)));
+                Assert.That(result.FirstError.Metadata[SessionErrors.ExceptionKey], Is.TypeOf<NotSupportedException>());
                 Assert.That(changes.Count, Is.EqualTo(1));
             }
 
-            this.client.VerifyNoOtherCalls();
+            sessionMock.VerifyNoOtherCalls();
         }
 
         [Test]
-        public async Task VerifyCommitAsyncRefusesAMissingResponse()
+        public async Task VerifyThatAMissingCommitResponseIsReportedAsUnavailable()
         {
             await this.session.OpenAsync(ServerAddress);
             this.client.Setup(client => client.PostCommitByProjectAsync(this.projectId, It.IsAny<CommitRequest>(), this.branchId, It.IsAny<CancellationToken>())).ReturnsAsync((Commit)null);
@@ -274,15 +290,16 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [Test]
-        public void VerifyConstructorRequiresSession()
+        public void VerifyThatConstructionRequiresASession()
         {
             Assert.That(() => new CommitService(null), Throws.ArgumentNullException.With.Property("ParamName").EqualTo("session"));
         }
 
         private static ChangeSet CreateChanges()
         {
+            var id = Guid.NewGuid();
             var changes = new ChangeSet();
-            changes.Put(new Package { ElementId = Guid.NewGuid().ToString() });
+            changes.Put(new Package { Id = id, ElementId = id.ToString() });
             return changes;
         }
     }

@@ -55,10 +55,20 @@ namespace Mycelium.SDK.REST
                 return SessionErrors.InvalidChangeSet;
             }
 
+            CommitRequest request;
+
+            try
+            {
+                request = new CommitRequest { Change = changes.ToRequest(), Description = description };
+            }
+            catch (NotSupportedException exception)
+            {
+                return SessionErrors.UnsupportedPayload(exception);
+            }
+
             Commit commit = null;
             var submitted = await this.session.ExecuteAsync(async (context, token) =>
             {
-                var request = new CommitRequest { Change = changes.ToRequest(), Description = description };
                 commit = await context.Client.PostCommitByProjectAsync(projectId, request, branchId, token);
             }, cancellationToken);
 
