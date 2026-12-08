@@ -53,7 +53,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
         public void VerifyThatEveryClassGetsOneRepositoryAndTheProviderIsGenerated()
         {
             var expectedFileNames = this.classNames
-                .Select(className => $"{className}Repository.cs")
+                .Select(className => $"{className}TypeRepository.cs")
                 .Append(RepositoryProviderFileName)
                 .OrderBy(fileName => fileName, StringComparer.Ordinal)
                 .ToArray();
@@ -80,7 +80,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
 
             var expectedFileNames = new RepresentativeClasses()
                 .Where(this.classNames.Contains)
-                .Select(className => $"{className}Repository.cs")
+                .Select(className => $"{className}TypeRepository.cs")
                 .Append(RepositoryProviderFileName)
                 .OrderBy(fileName => fileName, StringComparer.Ordinal)
                 .ToArray();

@@ -43,7 +43,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         /// The parsed UML model from which the Fabric package is selected.
         /// </param>
         /// <param name="outputDirectory">
-        /// The staging directory to which one <c>&lt;Class&gt;Repository.cs</c> per class and <c>RepositoryProvider.cs</c> are written.
+        /// The staging directory to which one <c>&lt;Class&gt;TypeRepository.cs</c> per class and <c>RepositoryProvider.cs</c> are written.
         /// </param>
         /// <returns>
         /// A task representing the asynchronous generation operation.
@@ -113,7 +113,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         /// The classes being generated, among which the subtree of <paramref name="umlClass" /> is searched.
         /// </param>
         /// <returns>
-        /// The <c>&lt;Class&gt;Repository.cs</c> filename and its formatted source.
+        /// The <c>&lt;Class&gt;TypeRepository.cs</c> filename and its formatted source.
         /// </returns>
         /// <exception cref="InvalidOperationException">
         /// Thrown when no concrete class belongs to the subtree of <paramref name="umlClass" />, so that its repository would read nothing.
@@ -128,7 +128,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
 
             var generatedCode = this.CodeCleanup(this.Templates[RepositoryTemplateName](umlClass));
 
-            return new GeneratedFile($"{umlClass.Name}Repository.cs", generatedCode);
+            return new GeneratedFile($"{umlClass.Name}TypeRepository.cs", generatedCode);
         }
 
         /// <summary>
