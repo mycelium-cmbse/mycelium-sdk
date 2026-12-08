@@ -317,6 +317,30 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
+            /// Queries the concrete classes of the subtree of the class: the class itself when it is concrete, and every concrete class that
+            /// specializes it directly or indirectly.
+            /// </summary>
+            /// <param name="classes">
+            /// The classes being generated, among which the subtree is searched.
+            /// </param>
+            /// <returns>
+            /// The concrete classes of the subtree, in ordinal name order.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class or <paramref name="classes" /> is <see langword="null" />.
+            /// </exception>
+            public IReadOnlyList<IClass> QueryConcreteSubtreeClasses(IEnumerable<IClass> classes)
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+                ArgumentNullException.ThrowIfNull(classes);
+
+                return classes.Where(candidate => !candidate.IsAbstract &&
+                        candidate.QueryAllGeneralClassifiers().Any(general => ReferenceEquals(general, umlClass)))
+                    .OrderBy(candidate => candidate.Name, StringComparer.Ordinal)
+                    .ToArray();
+            }
+
+            /// <summary>
             /// Queries every SQL reference property of the class and its ancestors, which the DAO keeps out of the stored JSON document.
             /// </summary>
             /// <returns>
