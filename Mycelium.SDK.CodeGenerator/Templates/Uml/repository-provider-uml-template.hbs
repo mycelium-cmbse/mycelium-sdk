@@ -34,7 +34,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
             new Dictionary<string, Func<IServiceProvider, IBaseRepository>>(StringComparer.Ordinal)
             {
             {{ #each this as | umlClass | }}
-                ["{{ umlClass.Name }}"] = serviceProvider => serviceProvider.GetRequiredService<{{ #NamedElement.WriteIdentifier umlClass }}Repository>(),
+                ["{{ umlClass.Name }}"] = serviceProvider => serviceProvider.GetRequiredService<{{ #NamedElement.WriteIdentifier umlClass }}TypeRepository>(),
             {{ /each }}
             };
 
