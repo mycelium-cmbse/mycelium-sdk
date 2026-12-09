@@ -23,8 +23,8 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
     using Mycelium.SDK.DTO;
 
     /// <summary>
-    /// Reads the stored objects of the class <c>Invitation</c> and of its subclasses through the data access object of each concrete class
-    /// of its subtree.
+    /// Reads the stored objects of the abstract class <c>Invitation</c> through the data access object of each concrete class of its
+    /// subtree.
     /// </summary>
     [GeneratedCode("Mycelium.SDK", "latest")]
     public sealed partial class InvitationTypeRepository : IBaseRepository
