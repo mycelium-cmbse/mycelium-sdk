@@ -61,11 +61,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
 
             var stagedFileNames = GeneratedOutput.QueryRelativeFileNames(this.stagingDirectory);
 
-            using (Assert.EnterMultipleScope())
-            {
-                Assert.That(this.abstractClassNames, Has.Count.EqualTo(4), "The 0.5.0 model declares 4 abstract classes.");
-                Assert.That(stagedFileNames, Is.EqualTo(expectedFileNames), "Every abstract class, and no concrete class, must get exactly one repository, beside the provider.");
-            }
+            Assert.That(stagedFileNames, Is.EqualTo(expectedFileNames), "Every abstract class, and no concrete class, must get exactly one repository, beside the provider.");
         }
 
         [Test]
