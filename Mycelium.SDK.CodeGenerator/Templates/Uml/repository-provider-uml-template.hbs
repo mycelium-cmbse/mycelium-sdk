@@ -20,6 +20,8 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
 
     using Microsoft.Extensions.DependencyInjection;
 
+    using Mycelium.SDK.DTO;
+
     /// <summary>
     /// Provides the repository of a class from its class kind, the modeled class name, abstract classes included, so that the objects of a
     /// class and of its subclasses are read through one repository.
@@ -28,13 +30,15 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
     public sealed class RepositoryProvider : IRepositoryProvider
     {
         /// <summary>
-        /// Maps the class kind of each class, compared ordinally, to the resolution of its repository.
+        /// Maps the class kind of each class, compared ordinally, to the construction of its repository from the data access objects of the
+        /// concrete classes of its subtree.
         /// </summary>
         private static readonly IReadOnlyDictionary<string, Func<IServiceProvider, IBaseRepository>> RepositoryMap =
             new Dictionary<string, Func<IServiceProvider, IBaseRepository>>(StringComparer.Ordinal)
             {
             {{ #each this as | umlClass | }}
-                ["{{ umlClass.Name }}"] = serviceProvider => serviceProvider.GetRequiredService<{{ #NamedElement.WriteIdentifier umlClass }}TypeRepository>(),
+                ["{{ umlClass.Name }}"] = serviceProvider => new {{ #NamedElement.WriteIdentifier umlClass }}TypeRepository({{ #each (#Class.QueryConcreteSubtreeClasses umlClass) as | concreteClass | }}{{ #unless @first }},{{ /unless }}
+                    serviceProvider.GetRequiredService<IDao<{{ #Class.WriteDtoInterfaceIdentifier concreteClass }}>>(){{ /each }}),
             {{ /each }}
             };
 
@@ -42,7 +46,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         /// Initializes a new instance of the <see cref="RepositoryProvider" /> class.
         /// </summary>
         /// <param name="serviceProvider">
-        /// The <see cref="IServiceProvider" /> the repositories are resolved from.
+        /// The <see cref="IServiceProvider" /> the data access objects of the repositories are resolved from.
         /// </param>
         /// <exception cref="ArgumentNullException">
         /// Thrown when <paramref name="serviceProvider" /> is <see langword="null" />.
@@ -53,7 +57,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         }
 
         /// <summary>
-        /// Gets the <see cref="IServiceProvider" /> the repositories are resolved from.
+        /// Gets the <see cref="IServiceProvider" /> the data access objects of the repositories are resolved from.
         /// </summary>
         private IServiceProvider ServiceProvider { get; }
 
