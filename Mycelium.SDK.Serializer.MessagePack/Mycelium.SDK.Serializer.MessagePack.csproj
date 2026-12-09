@@ -3,8 +3,8 @@
     <PropertyGroup>
         <TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>
         <LangVersion>14.0</LangVersion>
-        <Version>0.5.0</Version>
-        <PackageReleaseNotes>MessagePack formatters for the DTOs generated from Mycelium.Model.Fabric 0.5.0. Breaking: the layout of the classes with renamed or new owner references changes, so 0.4.0 and 0.5.0 payloads are not interchangeable. Producers and consumers must use matching model layouts and value encodings.</PackageReleaseNotes>
+        <Version>0.6.0</Version>
+        <PackageReleaseNotes>MessagePack formatters rebuilt against Mycelium.SDK 0.6.0; no wire-format changes.</PackageReleaseNotes>
         <Description>MessagePack serialization for Mycelium SDK DTOs.</Description>
         <PackageId>Mycelium.SDK.Serializer.MessagePack</PackageId>
         <Company>Starion Group S.A.</Company>

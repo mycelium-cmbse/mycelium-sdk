@@ -3,8 +3,8 @@
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
         <LangVersion>14.0</LangVersion>
-        <Version>0.5.0</Version>
-        <PackageReleaseNotes>Validators for the DTOs generated from Mycelium.Model.Fabric 0.5.0; the new required owner references must not be empty. Targets net10.0 only and uses FluentValidation 12.2.0.</PackageReleaseNotes>
+        <Version>0.6.0</Version>
+        <PackageReleaseNotes>DTO validators rebuilt against Mycelium.SDK 0.6.0; no validation-rule changes.</PackageReleaseNotes>
         <Description>Generated DTO data validation for the Mycelium SDK.</Description>
         <PackageId>Mycelium.SDK.Validation</PackageId>
         <Company>Starion Group S.A.</Company>
