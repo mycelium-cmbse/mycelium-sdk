@@ -1,14 +1,22 @@
 # mycelium-sdk
 
-The mycelium software development toolkit
+![mycelium](https://raw.githubusercontent.com/mycelium-cmbse/mycelium-sdk/main/mycelium-logo-ws-col-rgb.png)
+
+The .NET software development toolkit for the Mycelium platform.
 
 ## Installation
 
 The packages are available on Nuget at:
 
-project                                                     | Nuget
------------------------------------------------------------- | ------------
-[Mycelium.SDK](https://www.nuget.org/packages/Mycelium.SDK) | ![NuGet Version](https://img.shields.io/nuget/v/Mycelium.SDK)
+| Package | Description | NuGet |
+|---|---|---|
+| [Mycelium.SDK](https://www.nuget.org/packages/Mycelium.SDK) | The Functional Data domain model: generated DTOs, POCOs and enumerations. | ![NuGet Version](https://img.shields.io/nuget/v/Mycelium.SDK) |
+| [Mycelium.SDK.Extensions](https://www.nuget.org/packages/Mycelium.SDK.Extensions) | Enumeration providers and extension methods. | ![NuGet Version](https://img.shields.io/nuget/v/Mycelium.SDK.Extensions) |
+| [Mycelium.SDK.Validation](https://www.nuget.org/packages/Mycelium.SDK.Validation) | Generated DTO data validation. | ![NuGet Version](https://img.shields.io/nuget/v/Mycelium.SDK.Validation) |
+| [Mycelium.SDK.Serializer.Json](https://www.nuget.org/packages/Mycelium.SDK.Serializer.Json) | System.Text.Json serialization of the DTOs. | ![NuGet Version](https://img.shields.io/nuget/v/Mycelium.SDK.Serializer.Json) |
+| [Mycelium.SDK.Serializer.MessagePack](https://www.nuget.org/packages/Mycelium.SDK.Serializer.MessagePack) | MessagePack serialization of the DTOs. | ![NuGet Version](https://img.shields.io/nuget/v/Mycelium.SDK.Serializer.MessagePack) |
+| [Mycelium.SDK.Dal](https://www.nuget.org/packages/Mycelium.SDK.Dal) | The generated PostgreSQL schema scripts. | ![NuGet Version](https://img.shields.io/nuget/v/Mycelium.SDK.Dal) |
+| [Mycelium.SDK.REST](https://www.nuget.org/packages/Mycelium.SDK.REST) | The Functional Data Service client and the Systems Modeling API session. | ![NuGet Version](https://img.shields.io/nuget/v/Mycelium.SDK.REST) |
 
 ## MessagePack compatibility
 

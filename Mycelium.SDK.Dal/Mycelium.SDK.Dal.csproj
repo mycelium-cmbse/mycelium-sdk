@@ -14,7 +14,6 @@
         <Authors>Sam Gerene, Antoine Théate, Régis André, Tanase-Marius Manafu, Omrane Haj Mohamed</Authors>
         <RequireLicenseAcceptance>true</RequireLicenseAcceptance>
         <PackageReleaseNotes>PostgreSQL schema scripts unchanged from 0.5.0; no functional changes.</PackageReleaseNotes>
-        <PackageReadmeFile>README.md</PackageReadmeFile>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <GenerateSBOM>true</GenerateSBOM>
         <Nullable>disable</Nullable>
@@ -22,10 +21,6 @@
 
     <ItemGroup>
         <PackageReference Include="Microsoft.Sbom.Targets"/>
-    </ItemGroup>
-
-    <ItemGroup>
-        <None Include="..\README.md" Pack="true" PackagePath="\"/>
     </ItemGroup>
 
     <ItemGroup>

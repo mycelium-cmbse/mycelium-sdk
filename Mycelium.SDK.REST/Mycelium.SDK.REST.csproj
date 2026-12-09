@@ -18,7 +18,6 @@
             Adds shared Session responses carrying the authenticated account and push availability (#131).
             Adds ICommitService and ChangeSet for one-commit branch writes with identity deduplication, explicit deletions, caller validation and preserved pending changes for retries (#132).
         </PackageReleaseNotes>
-        <PackageReadmeFile>README.md</PackageReadmeFile>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <GenerateSBOM>true</GenerateSBOM>
         <Nullable>disable</Nullable>
@@ -34,10 +33,6 @@
     <ItemGroup>
         <ProjectReference Include="..\Mycelium.SDK\Mycelium.SDK.csproj"/>
         <ProjectReference Include="..\Mycelium.SDK.Serializer.Json\Mycelium.SDK.Serializer.Json.csproj"/>
-    </ItemGroup>
-
-    <ItemGroup>
-        <None Include="..\README.md" Pack="true" PackagePath="\"/>
     </ItemGroup>
 
 </Project>

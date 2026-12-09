@@ -12,4 +12,14 @@
         </PackageReference>
     </ItemGroup>
 
+    <PropertyGroup Label="Shared package metadata (every packable project)" Condition="'$(IsPackable)' != 'false'">
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <PackageIcon>icon.png</PackageIcon>
+    </PropertyGroup>
+
+    <ItemGroup Label="Shared package assets (every packable project)" Condition="'$(IsPackable)' != 'false'">
+        <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false"/>
+        <None Include="$(MSBuildThisFileDirectory)icon.png" Pack="true" PackagePath="\" Visible="false"/>
+    </ItemGroup>
+
 </Project>
