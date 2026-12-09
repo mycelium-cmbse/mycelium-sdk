@@ -20,6 +20,8 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
 
     using Microsoft.Extensions.DependencyInjection;
 
+    using Mycelium.SDK.DTO;
+
     /// <summary>
     /// Provides the repository of a class from its class kind, the modeled class name, abstract classes included, so that the objects of a
     /// class and of its subclasses are read through one repository.
@@ -28,36 +30,83 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
     public sealed class RepositoryProvider : IRepositoryProvider
     {
         /// <summary>
-        /// Maps the class kind of each class, compared ordinally, to the resolution of its repository.
+        /// Maps the class kind of each class, compared ordinally, to the construction of its repository from the data access objects of the
+        /// concrete classes of its subtree.
         /// </summary>
         private static readonly IReadOnlyDictionary<string, Func<IServiceProvider, IBaseRepository>> RepositoryMap =
             new Dictionary<string, Func<IServiceProvider, IBaseRepository>>(StringComparer.Ordinal)
             {
-                ["AuditableThing"] = serviceProvider => serviceProvider.GetRequiredService<AuditableThingTypeRepository>(),
-                ["BranchProtectionRule"] = serviceProvider => serviceProvider.GetRequiredService<BranchProtectionRuleTypeRepository>(),
-                ["Comment"] = serviceProvider => serviceProvider.GetRequiredService<CommentTypeRepository>(),
-                ["FunctionalProject"] = serviceProvider => serviceProvider.GetRequiredService<FunctionalProjectTypeRepository>(),
-                ["FunctionalProjectPolicy"] = serviceProvider => serviceProvider.GetRequiredService<FunctionalProjectPolicyTypeRepository>(),
-                ["Invitation"] = serviceProvider => serviceProvider.GetRequiredService<InvitationTypeRepository>(),
-                ["Message"] = serviceProvider => serviceProvider.GetRequiredService<MessageTypeRepository>(),
-                ["Organization"] = serviceProvider => serviceProvider.GetRequiredService<OrganizationTypeRepository>(),
-                ["OrganizationInvitation"] = serviceProvider => serviceProvider.GetRequiredService<OrganizationInvitationTypeRepository>(),
-                ["OrganizationMember"] = serviceProvider => serviceProvider.GetRequiredService<OrganizationMemberTypeRepository>(),
-                ["OrganizationPolicy"] = serviceProvider => serviceProvider.GetRequiredService<OrganizationPolicyTypeRepository>(),
-                ["Ownership"] = serviceProvider => serviceProvider.GetRequiredService<OwnershipTypeRepository>(),
-                ["ProjectInvitation"] = serviceProvider => serviceProvider.GetRequiredService<ProjectInvitationTypeRepository>(),
-                ["ProjectMember"] = serviceProvider => serviceProvider.GetRequiredService<ProjectMemberTypeRepository>(),
-                ["Reply"] = serviceProvider => serviceProvider.GetRequiredService<ReplyTypeRepository>(),
-                ["Review"] = serviceProvider => serviceProvider.GetRequiredService<ReviewTypeRepository>(),
-                ["Thing"] = serviceProvider => serviceProvider.GetRequiredService<ThingTypeRepository>(),
-                ["User"] = serviceProvider => serviceProvider.GetRequiredService<UserTypeRepository>(),
+                ["AuditableThing"] = serviceProvider => new AuditableThingTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IBranchProtectionRule>>(),
+                    serviceProvider.GetRequiredService<IDao<IComment>>(),
+                    serviceProvider.GetRequiredService<IDao<IFunctionalProject>>(),
+                    serviceProvider.GetRequiredService<IDao<IFunctionalProjectPolicy>>(),
+                    serviceProvider.GetRequiredService<IDao<IOrganization>>(),
+                    serviceProvider.GetRequiredService<IDao<IOrganizationInvitation>>(),
+                    serviceProvider.GetRequiredService<IDao<IOrganizationMember>>(),
+                    serviceProvider.GetRequiredService<IDao<IOrganizationPolicy>>(),
+                    serviceProvider.GetRequiredService<IDao<IOwnership>>(),
+                    serviceProvider.GetRequiredService<IDao<IProjectInvitation>>(),
+                    serviceProvider.GetRequiredService<IDao<IProjectMember>>(),
+                    serviceProvider.GetRequiredService<IDao<IReply>>(),
+                    serviceProvider.GetRequiredService<IDao<IReview>>(),
+                    serviceProvider.GetRequiredService<IDao<IUser>>()),
+                ["BranchProtectionRule"] = serviceProvider => new BranchProtectionRuleTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IBranchProtectionRule>>()),
+                ["Comment"] = serviceProvider => new CommentTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IComment>>()),
+                ["FunctionalProject"] = serviceProvider => new FunctionalProjectTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IFunctionalProject>>()),
+                ["FunctionalProjectPolicy"] = serviceProvider => new FunctionalProjectPolicyTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IFunctionalProjectPolicy>>()),
+                ["Invitation"] = serviceProvider => new InvitationTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IOrganizationInvitation>>(),
+                    serviceProvider.GetRequiredService<IDao<IProjectInvitation>>()),
+                ["Message"] = serviceProvider => new MessageTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IComment>>(),
+                    serviceProvider.GetRequiredService<IDao<IReply>>()),
+                ["Organization"] = serviceProvider => new OrganizationTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IOrganization>>()),
+                ["OrganizationInvitation"] = serviceProvider => new OrganizationInvitationTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IOrganizationInvitation>>()),
+                ["OrganizationMember"] = serviceProvider => new OrganizationMemberTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IOrganizationMember>>()),
+                ["OrganizationPolicy"] = serviceProvider => new OrganizationPolicyTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IOrganizationPolicy>>()),
+                ["Ownership"] = serviceProvider => new OwnershipTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IOwnership>>()),
+                ["ProjectInvitation"] = serviceProvider => new ProjectInvitationTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IProjectInvitation>>()),
+                ["ProjectMember"] = serviceProvider => new ProjectMemberTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IProjectMember>>()),
+                ["Reply"] = serviceProvider => new ReplyTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IReply>>()),
+                ["Review"] = serviceProvider => new ReviewTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IReview>>()),
+                ["Thing"] = serviceProvider => new ThingTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IBranchProtectionRule>>(),
+                    serviceProvider.GetRequiredService<IDao<IComment>>(),
+                    serviceProvider.GetRequiredService<IDao<IFunctionalProject>>(),
+                    serviceProvider.GetRequiredService<IDao<IFunctionalProjectPolicy>>(),
+                    serviceProvider.GetRequiredService<IDao<IOrganization>>(),
+                    serviceProvider.GetRequiredService<IDao<IOrganizationInvitation>>(),
+                    serviceProvider.GetRequiredService<IDao<IOrganizationMember>>(),
+                    serviceProvider.GetRequiredService<IDao<IOrganizationPolicy>>(),
+                    serviceProvider.GetRequiredService<IDao<IOwnership>>(),
+                    serviceProvider.GetRequiredService<IDao<IProjectInvitation>>(),
+                    serviceProvider.GetRequiredService<IDao<IProjectMember>>(),
+                    serviceProvider.GetRequiredService<IDao<IReply>>(),
+                    serviceProvider.GetRequiredService<IDao<IReview>>(),
+                    serviceProvider.GetRequiredService<IDao<IUser>>()),
+                ["User"] = serviceProvider => new UserTypeRepository(
+                    serviceProvider.GetRequiredService<IDao<IUser>>()),
             };
 
         /// <summary>
         /// Initializes a new instance of the <see cref="RepositoryProvider" /> class.
         /// </summary>
         /// <param name="serviceProvider">
-        /// The <see cref="IServiceProvider" /> the repositories are resolved from.
+        /// The <see cref="IServiceProvider" /> the data access objects of the repositories are resolved from.
         /// </param>
         /// <exception cref="ArgumentNullException">
         /// Thrown when <paramref name="serviceProvider" /> is <see langword="null" />.
@@ -68,7 +117,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         }
 
         /// <summary>
-        /// Gets the <see cref="IServiceProvider" /> the repositories are resolved from.
+        /// Gets the <see cref="IServiceProvider" /> the data access objects of the repositories are resolved from.
         /// </summary>
         private IServiceProvider ServiceProvider { get; }
 
