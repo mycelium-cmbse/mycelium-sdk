@@ -110,11 +110,41 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         /// </exception>
         public IBaseRepository Resolve(string classKind)
         {
+            return this.TryResolve(classKind, out var repository)
+                ? repository
+                : throw new ArgumentException($"No repository reads class kind '{classKind}'.", nameof(classKind));
+        }
+
+        /// <summary>
+        /// Resolves the repository of a class kind when it names an abstract class, so that a caller holding a class kind that may be
+        /// abstract or concrete chooses between the repository and the data access object without catching an exception.
+        /// </summary>
+        /// <param name="classKind">
+        /// The class kind: the modeled name of a class, abstract or concrete.
+        /// </param>
+        /// <param name="repository">
+        /// The repository of <paramref name="classKind" /> when it names an abstract class; otherwise <see langword="null" />.
+        /// </param>
+        /// <returns>
+        /// <see langword="true" /> when <paramref name="classKind" /> names an abstract class; otherwise <see langword="false" />.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="classKind" /> is <see langword="null" />.
+        /// </exception>
+        public bool TryResolve(string classKind, out IBaseRepository repository)
+        {
             ArgumentNullException.ThrowIfNull(classKind);
 
-            return RepositoryMap.TryGetValue(classKind, out var resolve)
-                ? resolve(this.ServiceProvider)
-                : throw new ArgumentException($"No repository reads class kind '{classKind}'.", nameof(classKind));
+            if (RepositoryMap.TryGetValue(classKind, out var resolve))
+            {
+                repository = resolve(this.ServiceProvider);
+
+                return true;
+            }
+
+            repository = null;
+
+            return false;
         }
     }
 }
