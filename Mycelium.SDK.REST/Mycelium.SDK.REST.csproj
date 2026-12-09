@@ -3,7 +3,7 @@
     <PropertyGroup>
         <TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>
         <LangVersion>14.0</LangVersion>
-        <Version>0.5.0</Version>
+        <Version>0.6.0</Version>
         <Description>The REST layer of the Mycelium SDK: the session of a client to a Systems Modeling API server.</Description>
         <PackageId>Mycelium.SDK.REST</PackageId>
         <Company>Starion Group S.A.</Company>
@@ -13,7 +13,11 @@
         <RepositoryType>Git</RepositoryType>
         <Authors>Sam Gerene, Antoine Théate, Régis André, Tanase-Marius Manafu, Omrane Haj Mohamed</Authors>
         <RequireLicenseAcceptance>true</RequireLicenseAcceptance>
-        <PackageReleaseNotes>First version: the session service that opens and closes the SysML2.NET session, reads the projects and runs operations on the open session.</PackageReleaseNotes>
+        <PackageReleaseNotes>
+            Adds the generated Functional Data Service REST client for invitation, organization, project, review, session and user operations, with cursor paging and typed HTTP failures (#95).
+            Adds shared Session responses carrying the authenticated account and push availability (#131).
+            Adds ICommitService and ChangeSet for one-commit branch writes with identity deduplication, explicit deletions, caller validation and preserved pending changes for retries (#132).
+        </PackageReleaseNotes>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <GenerateSBOM>true</GenerateSBOM>
