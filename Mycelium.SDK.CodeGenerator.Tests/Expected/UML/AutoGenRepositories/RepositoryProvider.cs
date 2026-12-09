@@ -30,55 +30,22 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
     public sealed class RepositoryProvider : IRepositoryProvider
     {
         /// <summary>
-        /// Maps the class kind of each abstract class, compared ordinally, to the construction of its repository from the data access objects of the
-        /// concrete classes of its subtree.
+        /// Maps the class kind of each abstract class, compared ordinally, to the resolution of its repository through dependency injection.
         /// </summary>
         private static readonly IReadOnlyDictionary<string, Func<IServiceProvider, IBaseRepository>> RepositoryMap =
             new Dictionary<string, Func<IServiceProvider, IBaseRepository>>(StringComparer.Ordinal)
             {
-                ["AuditableThing"] = serviceProvider => new AuditableThingTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IBranchProtectionRule>>(),
-                    serviceProvider.GetRequiredService<IDao<IComment>>(),
-                    serviceProvider.GetRequiredService<IDao<IFunctionalProject>>(),
-                    serviceProvider.GetRequiredService<IDao<IFunctionalProjectPolicy>>(),
-                    serviceProvider.GetRequiredService<IDao<IOrganization>>(),
-                    serviceProvider.GetRequiredService<IDao<IOrganizationInvitation>>(),
-                    serviceProvider.GetRequiredService<IDao<IOrganizationMember>>(),
-                    serviceProvider.GetRequiredService<IDao<IOrganizationPolicy>>(),
-                    serviceProvider.GetRequiredService<IDao<IOwnership>>(),
-                    serviceProvider.GetRequiredService<IDao<IProjectInvitation>>(),
-                    serviceProvider.GetRequiredService<IDao<IProjectMember>>(),
-                    serviceProvider.GetRequiredService<IDao<IReply>>(),
-                    serviceProvider.GetRequiredService<IDao<IReview>>(),
-                    serviceProvider.GetRequiredService<IDao<IUser>>()),
-                ["Invitation"] = serviceProvider => new InvitationTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IOrganizationInvitation>>(),
-                    serviceProvider.GetRequiredService<IDao<IProjectInvitation>>()),
-                ["Message"] = serviceProvider => new MessageTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IComment>>(),
-                    serviceProvider.GetRequiredService<IDao<IReply>>()),
-                ["Thing"] = serviceProvider => new ThingTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IBranchProtectionRule>>(),
-                    serviceProvider.GetRequiredService<IDao<IComment>>(),
-                    serviceProvider.GetRequiredService<IDao<IFunctionalProject>>(),
-                    serviceProvider.GetRequiredService<IDao<IFunctionalProjectPolicy>>(),
-                    serviceProvider.GetRequiredService<IDao<IOrganization>>(),
-                    serviceProvider.GetRequiredService<IDao<IOrganizationInvitation>>(),
-                    serviceProvider.GetRequiredService<IDao<IOrganizationMember>>(),
-                    serviceProvider.GetRequiredService<IDao<IOrganizationPolicy>>(),
-                    serviceProvider.GetRequiredService<IDao<IOwnership>>(),
-                    serviceProvider.GetRequiredService<IDao<IProjectInvitation>>(),
-                    serviceProvider.GetRequiredService<IDao<IProjectMember>>(),
-                    serviceProvider.GetRequiredService<IDao<IReply>>(),
-                    serviceProvider.GetRequiredService<IDao<IReview>>(),
-                    serviceProvider.GetRequiredService<IDao<IUser>>()),
+                ["AuditableThing"] = serviceProvider => serviceProvider.GetRequiredService<ITypeRepository<IAuditableThing>>(),
+                ["Invitation"] = serviceProvider => serviceProvider.GetRequiredService<ITypeRepository<IInvitation>>(),
+                ["Message"] = serviceProvider => serviceProvider.GetRequiredService<ITypeRepository<IMessage>>(),
+                ["Thing"] = serviceProvider => serviceProvider.GetRequiredService<ITypeRepository<IThing>>(),
             };
 
         /// <summary>
         /// Initializes a new instance of the <see cref="RepositoryProvider" /> class.
         /// </summary>
         /// <param name="serviceProvider">
-        /// The <see cref="IServiceProvider" /> the data access objects of the repositories are resolved from.
+        /// The <see cref="IServiceProvider" /> the repositories are resolved from.
         /// </param>
         /// <exception cref="ArgumentNullException">
         /// Thrown when <paramref name="serviceProvider" /> is <see langword="null" />.
@@ -89,7 +56,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         }
 
         /// <summary>
-        /// Gets the <see cref="IServiceProvider" /> the data access objects of the repositories are resolved from.
+        /// Gets the <see cref="IServiceProvider" /> the repositories are resolved from.
         /// </summary>
         private IServiceProvider ServiceProvider { get; }
 
