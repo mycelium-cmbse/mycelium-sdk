@@ -13,6 +13,7 @@ namespace Mycelium.SDK.REST
     using System.Collections.Generic;
     using System.Net;
     using System.Net.Http;
+    using System.Reactive.Linq;
     using System.Text.Json;
     using System.Threading;
     using System.Threading.Tasks;
@@ -38,7 +39,7 @@ namespace Mycelium.SDK.REST
     /// The time a server has to answer is the timeout of the <see cref="HttpClient" /> the host registers under the name of the session.
     /// It is not thread-safe: a client keeps one service per user connection and does not open, close and read concurrently.
     /// </remarks>
-    public sealed class SessionService : ISessionService
+    public sealed partial class SessionService : IModelSessionService
     {
         /// <summary>
         /// The session of the SysML2.NET REST client, which only this service opens and closes.
@@ -60,6 +61,8 @@ namespace Mycelium.SDK.REST
         {
             this.session = session ?? throw new ArgumentNullException(nameof(session));
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            this.Applied = Observable.FromEvent<ModelChangeNotification>(handler => this.modelChangeApplied += handler, handler => this.modelChangeApplied -= handler)
+                .Where(this.IsAppliedModelCurrent);
         }
 
         /// <summary>
@@ -85,7 +88,14 @@ namespace Mycelium.SDK.REST
                 throw new ArgumentException("The address of the server must be absolute.", nameof(serverAddress));
             }
 
-            this.ServerAddress = null;
+            lock (this.modelGate)
+            {
+                this.modelGeneration++;
+                this.model = null;
+                this.appliedCommits.Clear();
+                this.ServerAddress = null;
+            }
+
             var server = Describe(address);
 
             if (this.logger.IsEnabled(LogLevel.Debug))
@@ -174,7 +184,7 @@ namespace Mycelium.SDK.REST
 
             async Task<Success> RunAsync(CancellationToken token)
             {
-                await run(this.session, token);
+                await run(this, token);
                 return Result.Success;
             }
 
@@ -200,8 +210,8 @@ namespace Mycelium.SDK.REST
                 return Task.FromResult<ErrorOr<IReadOnlyList<T>>>(SessionErrors.NotOpen);
             }
 
-            return this.ReadPagesAsync(token => request(this.session, queryParameters ?? new QueryParameters(), token),
-                (parameters, token) => request(this.session, parameters, token), queryParameters, cancellationToken);
+            return this.ReadPagesAsync(token => request(this, queryParameters ?? new QueryParameters(), token),
+                (parameters, token) => request(this, parameters, token), queryParameters, cancellationToken);
         }
 
         /// <summary>
@@ -210,8 +220,15 @@ namespace Mycelium.SDK.REST
         public void Close()
         {
             var server = this.ServerAddress is { } address ? Describe(address) : null;
-            this.session.Close();
-            this.ServerAddress = null;
+
+            lock (this.modelGate)
+            {
+                this.modelGeneration++;
+                this.model = null;
+                this.appliedCommits.Clear();
+                this.session.Close();
+                this.ServerAddress = null;
+            }
 
             if (server != null && this.logger.IsEnabled(LogLevel.Information))
             {
@@ -306,6 +323,11 @@ namespace Mycelium.SDK.REST
         /// <returns>The error, carrying the exception.</returns>
         private Error ToError(Exception exception, CancellationToken cancellationToken)
         {
+            if (exception is ModelReadException read)
+            {
+                return read.Error;
+            }
+
             if (exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
             {
                 if (this.logger.IsEnabled(LogLevel.Debug))

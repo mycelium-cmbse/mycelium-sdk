@@ -256,7 +256,7 @@ namespace Mycelium.SDK.REST.Tests
             {
                 Assert.That(beforeOpening.FirstError.Code, Is.EqualTo(SessionErrors.NotOpenCode));
                 Assert.That(succeeded.Value, Is.EqualTo(Result.Success));
-                Assert.That(received, Is.SameAs(this.session));
+                Assert.That(received, Is.SameAs(this.service));
                 Assert.That(failed.FirstError.Code, Is.EqualTo(SessionErrors.FailedCode));
                 Assert.That(failed.FirstError.Metadata[SessionErrors.ExceptionKey], Is.InstanceOf<InvalidOperationException>());
             }

@@ -25,8 +25,8 @@ namespace Mycelium.SDK.REST
     /// <summary>
     /// The connection of a client to a Systems Modeling API server, from its opening to its closing. The session of the
     /// SysML2.NET REST client stays inside the service, so that nothing reaches the server without an open connection; the
-    /// engineering data is read through <see cref="ExecuteAsync" /> and <see cref="ReadAllAsync{T}" />. Every failure is
-    /// returned as an error, never thrown.
+    /// engineering data is read through <see cref="ExecuteAsync" /> and <see cref="ReadAllAsync{T}" />; these operations return
+    /// request failures as errors.
     /// </summary>
     public interface ISessionService
     {

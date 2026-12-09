@@ -28,6 +28,7 @@
         <PackageReference Include="Microsoft.Extensions.Logging.Abstractions"/>
         <PackageReference Include="Microsoft.Sbom.Targets"/>
         <PackageReference Include="SysML2.NET.REST"/>
+        <PackageReference Include="System.Reactive"/>
     </ItemGroup>
 
     <ItemGroup>
