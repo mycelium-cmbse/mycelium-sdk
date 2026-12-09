@@ -21,10 +21,11 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
 
     /// <summary>
     /// Reads the stored objects of the abstract class <c>Invitation</c> through the data access object of each concrete class of its
-    /// subtree, which it passes to <see cref="TypeRepositoryBase" />.
+    /// subtree, which it passes to <see cref="TypeRepositoryBase" />. It is registered and resolved through dependency injection under
+    /// <see cref="ITypeRepository{TThing}" />.
     /// </summary>
     [GeneratedCode("Mycelium.SDK", "latest")]
-    public sealed partial class InvitationTypeRepository : TypeRepositoryBase
+    public sealed partial class InvitationTypeRepository : TypeRepositoryBase, ITypeRepository<IInvitation>
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="InvitationTypeRepository" /> class.
