@@ -21,7 +21,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
     {
         private const string RepositoryProviderFileName = "RepositoryProvider.cs";
 
-        private HashSet<string> classNames;
+        private HashSet<string> abstractClassNames;
 
         private DirectoryInfo expectedDirectory;
 
@@ -41,8 +41,9 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
 
             var xmiReaderResult = GeneratorSetupFixture.ReadFunctionalData();
 
-            this.classNames = GeneratorSetupFixture.QueryFunctionalDataPackage(xmiReaderResult).QueryPackages()
+            this.abstractClassNames = GeneratorSetupFixture.QueryFunctionalDataPackage(xmiReaderResult).QueryPackages()
                 .SelectMany(package => package.PackagedElement.OfType<IClass>())
+                .Where(umlClass => umlClass.IsAbstract)
                 .Select(umlClass => umlClass.Name)
                 .ToHashSet(StringComparer.Ordinal);
 
@@ -50,9 +51,9 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
         }
 
         [Test]
-        public void VerifyThatEveryClassGetsOneRepositoryAndTheProviderIsGenerated()
+        public void VerifyThatEveryAbstractClassGetsOneRepositoryAndTheProviderIsGenerated()
         {
-            var expectedFileNames = this.classNames
+            var expectedFileNames = this.abstractClassNames
                 .Select(className => $"{className}TypeRepository.cs")
                 .Append(RepositoryProviderFileName)
                 .OrderBy(fileName => fileName, StringComparer.Ordinal)
@@ -62,8 +63,8 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(this.classNames, Has.Count.EqualTo(18), "The 0.5.0 model declares 18 classes.");
-                Assert.That(stagedFileNames, Is.EqualTo(expectedFileNames), "Every class, abstract included, must get exactly one repository, beside the provider.");
+                Assert.That(this.abstractClassNames, Has.Count.EqualTo(4), "The 0.5.0 model declares 4 abstract classes.");
+                Assert.That(stagedFileNames, Is.EqualTo(expectedFileNames), "Every abstract class, and no concrete class, must get exactly one repository, beside the provider.");
             }
         }
 
@@ -79,7 +80,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
             }
 
             var expectedFileNames = new RepresentativeClasses()
-                .Where(this.classNames.Contains)
+                .Where(this.abstractClassNames.Contains)
                 .Select(className => $"{className}TypeRepository.cs")
                 .Append(RepositoryProviderFileName)
                 .OrderBy(fileName => fileName, StringComparer.Ordinal)
@@ -89,7 +90,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(goldenFileNames, Is.EqualTo(expectedFileNames), "The repository golden set must contain exactly the representative classes and the repository provider.");
+                Assert.That(goldenFileNames, Is.EqualTo(expectedFileNames), "The repository golden set must contain exactly the representative abstract classes and the repository provider.");
 
                 foreach (var fileName in expectedFileNames.Intersect(goldenFileNames, StringComparer.Ordinal))
                 {

@@ -23,14 +23,14 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
     using Mycelium.SDK.DTO;
 
     /// <summary>
-    /// Provides the repository of a class from its class kind, the modeled class name, abstract classes included, so that the objects of a
-    /// class and of its subclasses are read through one repository.
+    /// Provides the repository of an abstract class from its class kind, the modeled class name, so that the objects of its concrete
+    /// subclasses are read through one repository. A concrete class has no repository and is read through its own data access object.
     /// </summary>
     [GeneratedCode("Mycelium.SDK", "latest")]
     public sealed class RepositoryProvider : IRepositoryProvider
     {
         /// <summary>
-        /// Maps the class kind of each class, compared ordinally, to the construction of its repository from the data access objects of the
+        /// Maps the class kind of each abstract class, compared ordinally, to the construction of its repository from the data access objects of the
         /// concrete classes of its subtree.
         /// </summary>
         private static readonly IReadOnlyDictionary<string, Func<IServiceProvider, IBaseRepository>> RepositoryMap =
@@ -62,10 +62,10 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         private IServiceProvider ServiceProvider { get; }
 
         /// <summary>
-        /// Resolves the repository that reads the objects of a class kind and of its subclasses.
+        /// Resolves the repository that reads the objects of the concrete subclasses of an abstract class kind.
         /// </summary>
         /// <param name="classKind">
-        /// The class kind: the modeled name of a class, abstract or concrete.
+        /// The class kind: the modeled name of an abstract class.
         /// </param>
         /// <returns>
         /// The repository of <paramref name="classKind" />.
@@ -74,7 +74,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         /// Thrown when <paramref name="classKind" /> is <see langword="null" />.
         /// </exception>
         /// <exception cref="ArgumentException">
-        /// Thrown when <paramref name="classKind" /> is not the name of a modeled class.
+        /// Thrown when <paramref name="classKind" /> is not the name of a modeled abstract class.
         /// </exception>
         public IBaseRepository Resolve(string classKind)
         {

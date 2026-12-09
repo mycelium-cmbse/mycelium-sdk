@@ -23,14 +23,14 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
     using Mycelium.SDK.DTO;
 
     /// <summary>
-    /// Provides the repository of a class from its class kind, the modeled class name, abstract classes included, so that the objects of a
-    /// class and of its subclasses are read through one repository.
+    /// Provides the repository of an abstract class from its class kind, the modeled class name, so that the objects of its concrete
+    /// subclasses are read through one repository. A concrete class has no repository and is read through its own data access object.
     /// </summary>
     [GeneratedCode("Mycelium.SDK", "latest")]
     public sealed class RepositoryProvider : IRepositoryProvider
     {
         /// <summary>
-        /// Maps the class kind of each class, compared ordinally, to the construction of its repository from the data access objects of the
+        /// Maps the class kind of each abstract class, compared ordinally, to the construction of its repository from the data access objects of the
         /// concrete classes of its subtree.
         /// </summary>
         private static readonly IReadOnlyDictionary<string, Func<IServiceProvider, IBaseRepository>> RepositoryMap =
@@ -51,38 +51,12 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
                     serviceProvider.GetRequiredService<IDao<IReply>>(),
                     serviceProvider.GetRequiredService<IDao<IReview>>(),
                     serviceProvider.GetRequiredService<IDao<IUser>>()),
-                ["BranchProtectionRule"] = serviceProvider => new BranchProtectionRuleTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IBranchProtectionRule>>()),
-                ["Comment"] = serviceProvider => new CommentTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IComment>>()),
-                ["FunctionalProject"] = serviceProvider => new FunctionalProjectTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IFunctionalProject>>()),
-                ["FunctionalProjectPolicy"] = serviceProvider => new FunctionalProjectPolicyTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IFunctionalProjectPolicy>>()),
                 ["Invitation"] = serviceProvider => new InvitationTypeRepository(
                     serviceProvider.GetRequiredService<IDao<IOrganizationInvitation>>(),
                     serviceProvider.GetRequiredService<IDao<IProjectInvitation>>()),
                 ["Message"] = serviceProvider => new MessageTypeRepository(
                     serviceProvider.GetRequiredService<IDao<IComment>>(),
                     serviceProvider.GetRequiredService<IDao<IReply>>()),
-                ["Organization"] = serviceProvider => new OrganizationTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IOrganization>>()),
-                ["OrganizationInvitation"] = serviceProvider => new OrganizationInvitationTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IOrganizationInvitation>>()),
-                ["OrganizationMember"] = serviceProvider => new OrganizationMemberTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IOrganizationMember>>()),
-                ["OrganizationPolicy"] = serviceProvider => new OrganizationPolicyTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IOrganizationPolicy>>()),
-                ["Ownership"] = serviceProvider => new OwnershipTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IOwnership>>()),
-                ["ProjectInvitation"] = serviceProvider => new ProjectInvitationTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IProjectInvitation>>()),
-                ["ProjectMember"] = serviceProvider => new ProjectMemberTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IProjectMember>>()),
-                ["Reply"] = serviceProvider => new ReplyTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IReply>>()),
-                ["Review"] = serviceProvider => new ReviewTypeRepository(
-                    serviceProvider.GetRequiredService<IDao<IReview>>()),
                 ["Thing"] = serviceProvider => new ThingTypeRepository(
                     serviceProvider.GetRequiredService<IDao<IBranchProtectionRule>>(),
                     serviceProvider.GetRequiredService<IDao<IComment>>(),
@@ -97,8 +71,6 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
                     serviceProvider.GetRequiredService<IDao<IProjectMember>>(),
                     serviceProvider.GetRequiredService<IDao<IReply>>(),
                     serviceProvider.GetRequiredService<IDao<IReview>>(),
-                    serviceProvider.GetRequiredService<IDao<IUser>>()),
-                ["User"] = serviceProvider => new UserTypeRepository(
                     serviceProvider.GetRequiredService<IDao<IUser>>()),
             };
 
@@ -122,10 +94,10 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         private IServiceProvider ServiceProvider { get; }
 
         /// <summary>
-        /// Resolves the repository that reads the objects of a class kind and of its subclasses.
+        /// Resolves the repository that reads the objects of the concrete subclasses of an abstract class kind.
         /// </summary>
         /// <param name="classKind">
-        /// The class kind: the modeled name of a class, abstract or concrete.
+        /// The class kind: the modeled name of an abstract class.
         /// </param>
         /// <returns>
         /// The repository of <paramref name="classKind" />.
@@ -134,7 +106,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         /// Thrown when <paramref name="classKind" /> is <see langword="null" />.
         /// </exception>
         /// <exception cref="ArgumentException">
-        /// Thrown when <paramref name="classKind" /> is not the name of a modeled class.
+        /// Thrown when <paramref name="classKind" /> is not the name of a modeled abstract class.
         /// </exception>
         public IBaseRepository Resolve(string classKind)
         {
