@@ -16,18 +16,15 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
 {
     using System;
     using System.CodeDom.Compiler;
-    using System.Collections.Generic;
-    using System.Threading;
-    using System.Threading.Tasks;
 
     using Mycelium.SDK.DTO;
 
     /// <summary>
     /// Reads the stored objects of the abstract class <c>Invitation</c> through the data access object of each concrete class of its
-    /// subtree.
+    /// subtree, which it passes to <see cref="TypeRepositoryBase" />.
     /// </summary>
     [GeneratedCode("Mycelium.SDK", "latest")]
-    public sealed partial class InvitationTypeRepository : IBaseRepository
+    public sealed partial class InvitationTypeRepository : TypeRepositoryBase
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="InvitationTypeRepository" /> class.
@@ -43,56 +40,9 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         /// </exception>
         public InvitationTypeRepository(IDao<IOrganizationInvitation> organizationInvitationDao,
             IDao<IProjectInvitation> projectInvitationDao)
+            : base(organizationInvitationDao,
+                projectInvitationDao)
         {
-            this.OrganizationInvitationDao = organizationInvitationDao ?? throw new ArgumentNullException(nameof(organizationInvitationDao));
-            this.ProjectInvitationDao = projectInvitationDao ?? throw new ArgumentNullException(nameof(projectInvitationDao));
-        }
-
-        /// <summary>
-        /// Gets the data access object of the concrete class <c>OrganizationInvitation</c>.
-        /// </summary>
-        private IDao<IOrganizationInvitation> OrganizationInvitationDao { get; }
-
-        /// <summary>
-        /// Gets the data access object of the concrete class <c>ProjectInvitation</c>.
-        /// </summary>
-        private IDao<IProjectInvitation> ProjectInvitationDao { get; }
-
-        /// <summary>
-        /// Reads the stored objects of the subtree of <c>Invitation</c> among several identifiers, by asking the data access object of
-        /// each concrete class in turn.
-        /// </summary>
-        /// <param name="transaction">
-        /// The <see cref="IDataStoreTransaction" /> the read takes part in.
-        /// </param>
-        /// <param name="ids">
-        /// The identifiers of the objects to read; an identifier of no stored object of the subtree is skipped.
-        /// </param>
-        /// <param name="cancellationToken">
-        /// The <see cref="CancellationToken" /> that cancels the read.
-        /// </param>
-        /// <returns>
-        /// The objects read by every data access object, in the order of the concrete classes, or an empty list when
-        /// <paramref name="ids" /> is empty.
-        /// </returns>
-        /// <exception cref="ArgumentNullException">
-        /// Thrown when <paramref name="transaction" /> or <paramref name="ids" /> is <see langword="null" />.
-        /// </exception>
-        public async Task<IReadOnlyList<IThing>> ReadThingsByIdsAsync(IDataStoreTransaction transaction, IReadOnlyList<Guid> ids, CancellationToken cancellationToken)
-        {
-            ArgumentNullException.ThrowIfNull(transaction);
-            ArgumentNullException.ThrowIfNull(ids);
-
-            if (ids.Count == 0)
-            {
-                return [];
-            }
-
-            var things = new List<IThing>();
-            things.AddRange(await this.OrganizationInvitationDao.ReadThingsByIdsAsync(transaction, ids, cancellationToken));
-            things.AddRange(await this.ProjectInvitationDao.ReadThingsByIdsAsync(transaction, ids, cancellationToken));
-
-            return things;
         }
     }
 }
