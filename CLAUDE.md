@@ -101,6 +101,18 @@ The generated SQL schema decides where each association is stored from the model
   - both DAOs write and read their own column; the consumer sets both ends in one transaction and deletes a replaced part explicitly.
 - An association with two single-valued ends that is not a composition fails generation, naming the association, because nothing in the model decides which end stores it.
 
+### Type repositories (Fabric persistence)
+
+`UmlRepositoryGenerator` generates, for Fabric's FunctionalDataServer, a repository that reads the objects of an abstract class through the DAOs of its concrete subclasses, and the provider that resolves those repositories by class kind.
+
+- **Only abstract classes get a repository.** A repository aggregates; it is not a wrapper around a DAO. A concrete class is read through its own DAO and gets no repository. Each `<AbstractClass>TypeRepository` reads only: `ReadThingsByIdsAsync` is its one operation, and creating, updating and deleting stay with the DAOs and the services.
+- **The subtree is computed from the model** by `QueryConcreteSubtreeClasses` in `Extensions/ClassExtensions.cs`, exposed to the templates as `Class.QueryConcreteSubtreeClasses`: every concrete class that specializes the abstract class directly or indirectly, in ordinal name order. The repository's constructor takes `IDao<I<ConcreteClass>>` for each of them in that order, and its read asks each DAO in turn, skipping identifiers no DAO finds.
+- **An abstract class with no concrete subclass fails generation**, naming the class, before any file of the batch is written.
+- **`RepositoryProvider` builds each repository from its DAOs.** Its map has one entry per abstract class, keyed by the modeled class name, and constructs the repository with `new`, resolving each DAO through `GetRequiredService`. Fabric registers only `RepositoryProvider`, scoped, under `IRepositoryProvider`; the repositories themselves are not registered. A concrete class kind has no entry and is rejected by `Resolve`.
+- **The `Type` suffix avoids a name clash** with Fabric's hand-written `ThingRepository` in the same namespace.
+- **Fabric hand-writes the contracts** `IBaseRepository` and `IRepositoryProvider`, in namespace `Mycelium.Fabric.FunctionalDataServer.Persistence`. The generated code references them unqualified, so a missing contract is a compile error in Fabric.
+- **Output**: staged only, into `bin/.../UML/_Mycelium.Fabric.AutoGenRepositories/`; goldens in `Expected/UML/AutoGenRepositories/` hold the repositories of the abstract classes in the representative class selection and the complete `RepositoryProvider.cs`. The committed destination is `Mycelium.Fabric.FunctionalDataServer/Persistence/AutoGenRepositories/` in `mycelium-fabric`, reached by the same reviewed manual copy.
+
 ### OpenAPI-driven generation (Carter route modules)
 
 A second, independent pipeline generates the API routes that `mycelium-fabric` must expose. It serves two Fabric servers, selected by `CarterModuleTarget`:
