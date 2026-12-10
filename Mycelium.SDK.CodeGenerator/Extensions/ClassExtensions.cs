@@ -317,26 +317,22 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
-            /// Queries the concrete classes of the subtree of the class: the class itself when it is concrete, and every concrete class that
-            /// specializes it directly or indirectly.
+            /// Queries the concrete classes of the subtree of the class: every concrete class that specializes it directly or indirectly, the
+            /// class itself excluded. The traversal is uml4net's <c>QueryAllDescendantSpecializations</c>, which covers the whole model.
             /// </summary>
-            /// <param name="classes">
-            /// The classes being generated, among which the subtree is searched.
-            /// </param>
             /// <returns>
-            /// The concrete classes of the subtree, in ordinal name order.
+            /// The concrete descendants of the class, in ordinal name order.
             /// </returns>
             /// <exception cref="ArgumentNullException">
-            /// Thrown when the class or <paramref name="classes" /> is <see langword="null" />.
+            /// Thrown when the class is <see langword="null" />.
             /// </exception>
-            public IReadOnlyList<IClass> QueryConcreteSubtreeClasses(IEnumerable<IClass> classes)
+            public IReadOnlyList<IClass> QueryConcreteSubtreeClasses()
             {
                 ArgumentNullException.ThrowIfNull(umlClass);
-                ArgumentNullException.ThrowIfNull(classes);
 
-                return classes.Where(candidate => !candidate.IsAbstract &&
-                        candidate.QueryAllGeneralClassifiers().Any(general => ReferenceEquals(general, umlClass)))
-                    .OrderBy(candidate => candidate.Name, StringComparer.Ordinal)
+                return umlClass.QueryAllDescendantSpecializations()
+                    .Where(specialization => !specialization.IsAbstract)
+                    .OrderBy(specialization => specialization.Name, StringComparer.Ordinal)
                     .ToArray();
             }
 
