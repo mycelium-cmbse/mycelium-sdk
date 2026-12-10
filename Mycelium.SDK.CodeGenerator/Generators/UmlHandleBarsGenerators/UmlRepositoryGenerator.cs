@@ -63,14 +63,10 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
 
             var payload = CreateHandlebarsPayload(xmiReaderResult);
 
-            var classes = payload.Classes.ToArray();
-
-            this.Handlebars.RegisterRepositoryClassHelper(classes);
-
-            var abstractClasses = classes.Where(umlClass => umlClass.IsAbstract).ToArray();
+            var abstractClasses = payload.Classes.Where(umlClass => umlClass.IsAbstract).ToArray();
 
             var generatedFiles = abstractClasses
-                .Select(umlClass => this.RenderRepository(umlClass, classes))
+                .Select(this.RenderRepository)
                 .Append(this.RenderRepositoryProvider(abstractClasses))
                 .OrderBy(generatedFile => generatedFile.FileName, StringComparer.Ordinal)
                 .ToArray();
@@ -112,18 +108,15 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         /// <param name="umlClass">
         /// The abstract UML class whose repository is rendered.
         /// </param>
-        /// <param name="classes">
-        /// The classes being generated, among which the subtree of <paramref name="umlClass" /> is searched.
-        /// </param>
         /// <returns>
         /// The <c>&lt;AbstractClass&gt;TypeRepository.cs</c> filename and its formatted source.
         /// </returns>
         /// <exception cref="InvalidOperationException">
         /// Thrown when no concrete class belongs to the subtree of <paramref name="umlClass" />, so that its repository would read nothing.
         /// </exception>
-        private GeneratedFile RenderRepository(IClass umlClass, IEnumerable<IClass> classes)
+        private GeneratedFile RenderRepository(IClass umlClass)
         {
-            if (umlClass.QueryConcreteSubtreeClasses(classes).Count == 0)
+            if (umlClass.QueryConcreteSubtreeClasses().Count == 0)
             {
                 throw new InvalidOperationException(
                     $"Class '{umlClass.Name}' has no concrete class in its subtree, so its repository would read nothing.");

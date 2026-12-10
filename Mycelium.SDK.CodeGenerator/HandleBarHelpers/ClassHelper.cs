@@ -33,6 +33,9 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         {
             ArgumentNullException.ThrowIfNull(handlebars);
 
+            handlebars.RegisterHelper("Class.QueryConcreteSubtreeClasses",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryConcreteSubtreeClasses}}").QueryConcreteSubtreeClasses());
+
             handlebars.RegisterHelper("Class.QueryDtoInterfaceProperties",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryDtoInterfaceProperties}}").QueryDtoInterfaceProperties());
 
@@ -130,30 +133,6 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
 
                 writer.WriteSafeString($"{baseIdentifier}<{typeArgument}>");
             });
-        }
-
-        /// <summary>
-        /// Registers the class helper that lists, for a generated repository, the concrete classes of the subtree of a class among the classes
-        /// being generated.
-        /// </summary>
-        /// <param name="handlebars">
-        /// The Handlebars environment in which the repository class helper is registered.
-        /// </param>
-        /// <param name="classes">
-        /// The classes being generated, whose generalizations decide the subtree of each class.
-        /// </param>
-        /// <exception cref="ArgumentNullException">
-        /// Thrown when <paramref name="handlebars" /> or <paramref name="classes" /> is <see langword="null" />.
-        /// </exception>
-        public static void RegisterRepositoryClassHelper(this IHandlebars handlebars, IEnumerable<IClass> classes)
-        {
-            ArgumentNullException.ThrowIfNull(handlebars);
-            ArgumentNullException.ThrowIfNull(classes);
-
-            var generatedClasses = classes.ToArray();
-
-            handlebars.RegisterHelper("Class.QueryConcreteSubtreeClasses",
-                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryConcreteSubtreeClasses}}").QueryConcreteSubtreeClasses(generatedClasses));
         }
 
         /// <summary>

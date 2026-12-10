@@ -108,7 +108,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
                 .ToArray();
 
             var leafClass = classes
-                .Where(umlClass => !umlClass.IsAbstract && umlClass.QueryConcreteSubtreeClasses(classes).Count == 1)
+                .Where(umlClass => !umlClass.IsAbstract && umlClass.QueryConcreteSubtreeClasses().Count == 0)
                 .OrderBy(umlClass => umlClass.Name, StringComparer.Ordinal)
                 .First();
 
