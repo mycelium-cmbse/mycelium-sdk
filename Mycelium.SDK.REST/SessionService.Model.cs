@@ -27,20 +27,11 @@ namespace Mycelium.SDK.REST
 
     public sealed partial class SessionService
     {
-        /// <summary>Serializes model loads and notification application across asynchronous requests.</summary>
-        private readonly SemaphoreSlim modelOperations = new(1, 1);
-
-        /// <summary>Protects synchronous model publication against connection closure.</summary>
-        private readonly object modelGate = new();
-
         /// <summary>The commit identities already represented in the current loaded model.</summary>
         private readonly HashSet<Guid> appliedCommits = [];
 
-        /// <summary>The single authoritative loaded revision and its connection.</summary>
+        /// <summary>The immutable completed metadata published by the single queue reader.</summary>
         private ModelRevision model;
-
-        /// <summary>Invalidates in-flight model retrieval when the connection closes.</summary>
-        private long modelGeneration;
 
         /// <summary>Publishes only metadata, never DTO payloads, to subscriber-owned subscriptions.</summary>
         private event Action<ModelChangeNotification> modelChangeApplied;
@@ -49,89 +40,58 @@ namespace Mycelium.SDK.REST
         public IAssembler Assembler => this.session.Assembler;
 
         /// <summary>Gets the native client of the current connection.</summary>
-        public IPsmApiClient Client => this.session.Client;
+        public IPsmApiClient Client => this.QueryModel()?.Client;
 
-        /// <summary>Gets the session-owned loaded branch, stable while its commits advance.</summary>
-        public SessionBranch ActiveBranch
-        {
-            get
-            {
-                lock (this.modelGate)
-                {
-                    return this.QueryModel()?.Branch;
-                }
-            }
-        }
+        /// <summary>Gets the last completed branch target without blocking model processing.</summary>
+        public SessionBranch ActiveBranch => this.QueryModel()?.Branch;
 
-        /// <summary>Gets the project and commit represented by the assembled graph.</summary>
+        /// <summary>Gets the project and commit of the last completed model revision.</summary>
         /// <remarks>The native connection's initial-load cache is not used as revision authority after delta application.</remarks>
-        public (Guid ProjectId, Guid CommitId)? CurrentCommit
-        {
-            get
-            {
-                lock (this.modelGate)
-                {
-                    var current = this.QueryModel();
-                    return current?.Head is { } head ? (current.ProjectId, head) : null;
-                }
-            }
-        }
+        public (Guid ProjectId, Guid CommitId)? CurrentCommit => this.QueryModel() is { ProjectId: { } projectId, Head: { } head } ? (projectId, head) : null;
 
-        /// <summary>Gets the commit represented by the graph, or null when unloaded or empty.</summary>
+        /// <summary>Gets the last completed model head without waiting for the processing loop.</summary>
         public Guid? LocalHead => this.CurrentCommit?.CommitId;
 
         /// <summary>Gets changes published synchronously after graph and head advancement, with no scheduler or replay buffer.</summary>
-        /// <remarks>Subscribers own subscription disposal and must not synchronously wait for another session operation.</remarks>
+        /// <remarks>Subscribers may enqueue follow-up work but must not synchronously wait for a future queue item.</remarks>
         public IObservable<ModelChangeNotification> Applied { get; }
 
-        /// <summary>Loads a branch through the existing REST routes and establishes its authoritative session scope.</summary>
+        /// <summary>Queues branch loading after previously admitted model operations.</summary>
         /// <param name="projectId">The project identity.</param>
         /// <param name="branchId">The branch identity.</param>
         /// <param name="cancellationToken">The retrieval cancellation token.</param>
         /// <returns>The completion of loading, which ExecuteAsync maps to the existing session error surface.</returns>
         /// <exception cref="ArgumentException">A project or branch identity is empty.</exception>
         /// <exception cref="InvalidOperationException">The connection is closed or changes while loading.</exception>
-        public async Task LoadBranchHead(Guid projectId, Guid branchId, CancellationToken cancellationToken)
+        public Task LoadBranchHead(Guid projectId, Guid branchId, CancellationToken cancellationToken)
         {
             ValidateIdentity(projectId, nameof(projectId));
             ValidateIdentity(branchId, nameof(branchId));
-            await this.modelOperations.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-            try
+            return this.QueueAsync(async () =>
             {
                 var client = this.QueryOpenModelClient();
-                var generation = this.modelGeneration;
                 var branch = await client.GetBranchesByProjectAndIdAsync(projectId, branchId, cancellationToken).ConfigureAwait(false);
-                await this.LoadModelAsync(client, generation, projectId, new SessionBranch(projectId, branchId), branch.Head, cancellationToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                this.modelOperations.Release();
-            }
+                await this.LoadModelAsync(client, projectId, new SessionBranch(projectId, branchId), branch.Head, cancellationToken).ConfigureAwait(false);
+                return Result.Success;
+            }, cancellationToken);
         }
 
-        /// <summary>Loads a detached commit without leaving a branch target active or relying on a stale native load cache.</summary>
+        /// <summary>Queues detached loading and clears the branch target on successful completion.</summary>
         /// <param name="projectId">The project identity.</param>
         /// <param name="commitId">The commit identity.</param>
         /// <param name="cancellationToken">The retrieval cancellation token.</param>
         /// <returns>The completion of loading the commit.</returns>
         /// <exception cref="ArgumentException">A project or commit identity is empty.</exception>
         /// <exception cref="InvalidOperationException">The connection is closed or changes while loading.</exception>
-        public async Task LoadCommit(Guid projectId, Guid commitId, CancellationToken cancellationToken)
+        public Task LoadCommit(Guid projectId, Guid commitId, CancellationToken cancellationToken)
         {
             ValidateIdentity(projectId, nameof(projectId));
             ValidateIdentity(commitId, nameof(commitId));
-            await this.modelOperations.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-            try
+            return this.QueueAsync(async () =>
             {
-                var client = this.QueryOpenModelClient();
-                await this.LoadModelAsync(client, this.modelGeneration, projectId, null, commitId, cancellationToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                this.modelOperations.Release();
-            }
+                await this.LoadModelAsync(this.QueryOpenModelClient(), projectId, null, commitId, cancellationToken).ConfigureAwait(false);
+                return Result.Success;
+            }, cancellationToken);
         }
 
         /// <summary>Applies an in-order commit once through the existing changes route and shared assembler.</summary>
@@ -139,109 +99,80 @@ namespace Mycelium.SDK.REST
         /// <param name="cancellationToken">The admission and retrieval cancellation token.</param>
         /// <returns>The disposition, or a request, scope or invalid-payload error.</returns>
         /// <exception cref="ArgumentNullException">The notification is null.</exception>
-        public async Task<ErrorOr<ModelChangeApplication>> ApplyAsync(ModelChangeNotification notification, CancellationToken cancellationToken = default)
+        public Task<ErrorOr<ModelChangeApplication>> ApplyAsync(ModelChangeNotification notification, CancellationToken cancellationToken = default)
         {
             var change = notification ?? throw new ArgumentNullException(nameof(notification));
-            var admission = await this.RequestAsync(async token =>
-            {
-                await this.modelOperations.WaitAsync(token).ConfigureAwait(false);
-                return true;
-            }, cancellationToken).ConfigureAwait(false);
+            return this.QueueRequestAsync(() => this.ApplyCoreAsync(change, cancellationToken), cancellationToken);
+        }
 
-            if (admission.IsError)
+        /// <summary>Processes one notification on the sole model writer.</summary>
+        /// <param name="change">The announced commit.</param>
+        /// <param name="cancellationToken">The retrieval cancellation token.</param>
+        /// <returns>The application disposition or error.</returns>
+        private async Task<ErrorOr<ModelChangeApplication>> ApplyCoreAsync(ModelChangeNotification change, CancellationToken cancellationToken)
+        {
+            var current = this.QueryModel();
+
+            if (!this.IsOpen)
             {
-                return admission.Errors;
+                return SessionErrors.NotOpen;
+            }
+
+            if (current.Branch == null || current.ProjectId != change.ProjectId || current.Branch.BranchId != change.BranchId)
+            {
+                return Error.Conflict("Model.Scope", "The notification does not target the loaded session branch.");
+            }
+
+            if (this.appliedCommits.Contains(change.CommitId))
+            {
+                return ModelChangeApplication.AlreadyApplied;
+            }
+
+            if (current.Head is { } head ? change.Parents.Count != 1 || change.Parents[0] != head : change.Parents.Count != 0)
+            {
+                return ModelChangeApplication.CatchUpRequired;
+            }
+
+            var read = await this.ReadPagesAsync(token => current.Client.GetChangesByProjectCommitAsync(change.ProjectId, change.CommitId, cancellationToken: token),
+                (parameters, token) => current.Client.GetChangesByProjectCommitAsync(change.ProjectId, change.CommitId, parameters, token), null, cancellationToken).ConfigureAwait(false);
+
+            if (read.IsError)
+            {
+                return read.Errors;
             }
 
             try
             {
-                ModelRevision current;
+                cancellationToken.ThrowIfCancellationRequested();
+                var applied = this.SynchronizeChange(read.Value);
 
-                lock (this.modelGate)
+                if (applied.IsError)
                 {
-                    if (!this.IsOpen)
-                    {
-                        return SessionErrors.NotOpen;
-                    }
-
-                    current = this.QueryModel();
-
-                    if (current?.Branch == null || current.ProjectId != change.ProjectId || current.Branch.BranchId != change.BranchId)
-                    {
-                        return Error.Conflict("Model.Scope", "The notification does not target the loaded session branch.");
-                    }
-
-                    if (this.appliedCommits.Contains(change.CommitId))
-                    {
-                        return ModelChangeApplication.AlreadyApplied;
-                    }
-
-                    if (current.Head is { } head ? change.Parents.Count != 1 || change.Parents[0] != head : change.Parents.Count != 0)
-                    {
-                        return ModelChangeApplication.CatchUpRequired;
-                    }
+                    return applied.Errors;
                 }
 
-                var read = await this.ReadPagesAsync(token => current.Client.GetChangesByProjectCommitAsync(change.ProjectId, change.CommitId, cancellationToken: token),
-                    (parameters, token) => current.Client.GetChangesByProjectCommitAsync(change.ProjectId, change.CommitId, parameters, token), null, cancellationToken).ConfigureAwait(false);
-
-                if (read.IsError)
-                {
-                    return read.Errors;
-                }
-
-                try
-                {
-                    lock (this.modelGate)
-                    {
-                        if (!ReferenceEquals(current, this.QueryModel()))
-                        {
-                            return Error.Conflict("Model.Changed", "The loaded model changed while the delta was retrieved.");
-                        }
-
-                        if (cancellationToken.IsCancellationRequested)
-                        {
-                            return SessionErrors.Cancelled(new OperationCanceledException(cancellationToken));
-                        }
-
-                        var applied = this.SynchronizeChange(read.Value);
-
-                        if (applied.IsError)
-                        {
-                            return applied.Errors;
-                        }
-
-                        this.model = new ModelRevision(current.Client, current.ProjectId, current.Branch, change.CommitId);
-                        this.appliedCommits.Add(change.CommitId);
-                        this.modelChangeApplied?.Invoke(change);
-                        return ModelChangeApplication.Applied;
-                    }
-                }
-                finally
-                {
-                    if (read.Value is List<DataVersion> ownedVersions)
-                    {
-                        ownedVersions.Clear();
-                    }
-
-                }
+                this.PublishRevision(new ModelRevision(current.Client, current.ServerAddress, current.ProjectId, current.Branch, change.CommitId));
+                this.appliedCommits.Add(change.CommitId);
+                this.modelChangeApplied?.Invoke(change);
+                return ModelChangeApplication.Applied;
             }
             finally
             {
-                this.modelOperations.Release();
+                if (read.Value is List<DataVersion> ownedVersions)
+                {
+                    ownedVersions.Clear();
+                }
             }
         }
 
-        /// <summary>Qualifies each subscriber's delivery against reentrant session closure or replacement.</summary>
+        /// <summary>Qualifies observer delivery against disposal without waiting for model processing.</summary>
         /// <param name="notification">The metadata of the already applied commit.</param>
         /// <returns>Whether the subscriber can still read the model represented by the notification.</returns>
         private bool IsAppliedModelCurrent(ModelChangeNotification notification)
         {
-            lock (this.modelGate)
-            {
-                var current = this.QueryModel();
-                return current?.Head == notification.CommitId && current.ProjectId == notification.ProjectId && current.Branch?.BranchId == notification.BranchId;
-            }
+            var current = this.QueryModel();
+            return Volatile.Read(ref this.disposeRequested) == 0 && current?.Head == notification.CommitId
+                && current.ProjectId == notification.ProjectId && current.Branch?.BranchId == notification.BranchId;
         }
 
         /// <summary>Validates an entire delta before touching the assembler and releases all payload references afterward.</summary>
@@ -273,7 +204,7 @@ namespace Mycelium.SDK.REST
                 }
                 catch (Exception exception)
                 {
-                    this.model = null;
+                    this.InvalidateModel();
                     this.appliedCommits.Clear();
                     return SessionErrors.Failed(exception);
                 }
@@ -289,15 +220,14 @@ namespace Mycelium.SDK.REST
             }
         }
 
-        /// <summary>Reads a complete revision and replaces the graph only if its original connection is still current.</summary>
+        /// <summary>Loads a complete revision on the single reader and publishes it after synchronization.</summary>
         /// <param name="client">The captured native connection.</param>
-        /// <param name="generation">The captured connection generation.</param>
         /// <param name="projectId">The project identity.</param>
         /// <param name="branch">The branch target, or null for a detached commit.</param>
         /// <param name="head">The commit to read, or null for an empty branch.</param>
         /// <param name="cancellationToken">The retrieval cancellation token.</param>
         /// <returns>The completion of loading the revision.</returns>
-        private async Task LoadModelAsync(IPsmApiClient client, long generation, Guid projectId, SessionBranch branch, Guid? head, CancellationToken cancellationToken)
+        private async Task LoadModelAsync(IPsmApiClient client, Guid projectId, SessionBranch branch, Guid? head, CancellationToken cancellationToken)
         {
             IReadOnlyList<IElement> elements = [];
 
@@ -314,13 +244,8 @@ namespace Mycelium.SDK.REST
                 elements = read.Value;
             }
 
-            lock (this.modelGate)
+            try
             {
-                if (generation != this.modelGeneration || !ReferenceEquals(client, this.Client))
-                {
-                    throw new InvalidOperationException("The session connection changed while the model was read.");
-                }
-
                 cancellationToken.ThrowIfCancellationRequested();
                 var kept = elements.Select(element => element.Id).ToHashSet();
 
@@ -330,31 +255,42 @@ namespace Mycelium.SDK.REST
                 }
                 catch
                 {
-                    this.model = null;
-                    this.appliedCommits.Clear();
+                    this.InvalidateModel();
                     throw;
                 }
-                finally
+            }
+            finally
+            {
+                if (elements is List<IElement> ownedElements)
                 {
-                    if (elements is List<IElement> ownedElements)
-                    {
-                        ownedElements.Clear();
-                    }
+                    ownedElements.Clear();
                 }
+            }
 
-                this.model = new ModelRevision(client, projectId, branch, head);
-                this.appliedCommits.Clear();
+            this.PublishRevision(new ModelRevision(client, this.ServerAddress, projectId, branch, head));
+            this.appliedCommits.Clear();
 
-                if (head is { } loadedHead)
-                {
-                    this.appliedCommits.Add(loadedHead);
-                }
+            if (head is { } loadedHead)
+            {
+                this.appliedCommits.Add(loadedHead);
             }
         }
 
-        /// <summary>Queries the loaded revision only while its connection identity remains current.</summary>
-        /// <returns>The current revision or null after disconnection or native reconnection.</returns>
-        private ModelRevision QueryModel() => this.model != null && ReferenceEquals(this.model.Client, this.Client) ? this.model : null;
+        /// <summary>Atomically publishes the reader's last complete revision.</summary>
+        /// <param name="revision">The completed revision, or null after closure.</param>
+        private void PublishRevision(ModelRevision revision) => Volatile.Write(ref this.model, revision);
+
+        /// <summary>Invalidates model metadata after partial assembly while retaining the connection.</summary>
+        private void InvalidateModel()
+        {
+            var current = this.QueryModel();
+            this.PublishRevision(current == null ? null : new ModelRevision(current.Client, current.ServerAddress));
+            this.appliedCommits.Clear();
+        }
+
+        /// <summary>Reads the last immutable revision without blocking the processing loop.</summary>
+        /// <returns>The last published revision, or null while disconnected.</returns>
+        private ModelRevision QueryModel() => Volatile.Read(ref this.model);
 
         /// <summary>Requires an open native connection before a model request.</summary>
         /// <returns>The current client.</returns>
@@ -379,8 +315,11 @@ namespace Mycelium.SDK.REST
             /// <summary>Gets the native connection that supplied the model.</summary>
             public IPsmApiClient Client { get; }
 
+            /// <summary>Gets the completed connection address.</summary>
+            public Uri ServerAddress { get; }
+
             /// <summary>Gets the project identity.</summary>
-            public Guid ProjectId { get; }
+            public Guid? ProjectId { get; }
 
             /// <summary>Gets the branch target, or null for detached loading.</summary>
             public SessionBranch Branch { get; }
@@ -390,12 +329,14 @@ namespace Mycelium.SDK.REST
 
             /// <summary>Creates a coherent revision snapshot without model payloads.</summary>
             /// <param name="client">The native connection.</param>
-            /// <param name="projectId">The project identity.</param>
+            /// <param name="serverAddress">The connection address.</param>
+            /// <param name="projectId">The project identity, or null before loading.</param>
             /// <param name="branch">The stable branch target.</param>
             /// <param name="head">The model commit.</param>
-            public ModelRevision(IPsmApiClient client, Guid projectId, SessionBranch branch, Guid? head)
+            public ModelRevision(IPsmApiClient client, Uri serverAddress, Guid? projectId = null, SessionBranch branch = null, Guid? head = null)
             {
                 this.Client = client;
+                this.ServerAddress = serverAddress;
                 this.ProjectId = projectId;
                 this.Branch = branch;
                 this.Head = head;

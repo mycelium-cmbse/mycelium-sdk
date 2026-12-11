@@ -9,6 +9,11 @@
 
 namespace Mycelium.SDK.REST
 {
+    using System.Threading;
+    using System.Threading.Tasks;
+
+    using ErrorOr;
+
     using SySML2.NET.REST;
 
     /// <summary>Adds model revision ownership to the session without changing the shipped connection interface.</summary>
@@ -21,5 +26,10 @@ namespace Mycelium.SDK.REST
         /// <summary>Gets the loaded branch target, or null when no branch model is loaded.</summary>
         /// <remarks>The target retains its identity while the local head advances.</remarks>
         SessionBranch ActiveBranch { get; }
+
+        /// <summary>Queues closure after prior operations and returns its completion.</summary>
+        /// <param name="cancellationToken">The token checked before closure starts.</param>
+        /// <returns>Success after closure, or a session error.</returns>
+        Task<ErrorOr<Success>> CloseAsync(CancellationToken cancellationToken = default);
     }
 }

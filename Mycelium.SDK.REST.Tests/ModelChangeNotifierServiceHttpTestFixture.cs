@@ -41,7 +41,7 @@ namespace Mycelium.SDK.REST.Tests
             var assembler = new Assembler();
             var native = new Session(factory.Object, new DeSerializer(), new Serializer(), assembler);
             var session = new SessionService(native, NullLogger<SessionService>.Instance);
-            var notifier = new ModelChangeNotifierService(session);
+            var notifier = session;
             var project = Guid.NewGuid();
             var branch = Guid.NewGuid();
             var head = Guid.NewGuid();
@@ -93,7 +93,7 @@ namespace Mycelium.SDK.REST.Tests
             }
             finally
             {
-                session.Close();
+                await session.DisposeAsync();
             }
         }
     }

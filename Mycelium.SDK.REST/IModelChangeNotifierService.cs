@@ -32,7 +32,7 @@ namespace Mycelium.SDK.REST
         /// <exception cref="ArgumentNullException">The notification is null.</exception>
         /// <remarks>
         /// CatchUpRequired leaves the graph untouched for missing or multiple parents; the caller must retain and route the notification to ordered catch-up.
-        /// No deferred queue, pending-change conflict policy or catch-up traversal is implemented here; subscriber exceptions propagate after application.
+        /// No deferred queue, pending-change conflict policy or catch-up traversal is implemented here; subscriber failures are reported after application without stopping the queue.
         /// </remarks>
         Task<ErrorOr<ModelChangeApplication>> ApplyAsync(ModelChangeNotification notification, CancellationToken cancellationToken = default);
     }

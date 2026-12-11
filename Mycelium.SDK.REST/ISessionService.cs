@@ -83,8 +83,9 @@ namespace Mycelium.SDK.REST
             QueryParameters queryParameters = null, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Closes the open connection, if any, which drops the model assembled by the session.
+        /// Requests closure of the connection and release of its model.
         /// </summary>
+        /// <remarks>A queued model session offers IModelSessionService.CloseAsync when completion must be awaited.</remarks>
         void Close();
     }
 }

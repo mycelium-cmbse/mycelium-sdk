@@ -72,9 +72,9 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [TearDown]
-        public void TearDown()
+        public async Task TearDown()
         {
-            this.session.Close();
+            await this.service.DisposeAsync();
             this.server.Dispose();
         }
 
@@ -100,7 +100,7 @@ namespace Mycelium.SDK.REST.Tests
             this.ExpectProjectPages();
             await this.service.OpenAsync(ServerAddress);
 
-            this.service.Close();
+            await this.service.CloseAsync();
             var projects = await this.service.GetProjectsAsync();
 
             using (Assert.EnterMultipleScope())
