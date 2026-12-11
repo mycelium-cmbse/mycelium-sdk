@@ -82,9 +82,9 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [TearDown]
-        public void TearDown()
+        public async Task TearDown()
         {
-            this.session.Close();
+            await this.session.DisposeAsync();
             this.server.Dispose();
         }
 

@@ -72,9 +72,9 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [TearDown]
-        public void TearDown()
+        public async Task TearDown()
         {
-            this.session.Close();
+            await this.service.DisposeAsync();
             this.server.Dispose();
         }
 
@@ -100,7 +100,7 @@ namespace Mycelium.SDK.REST.Tests
             this.ExpectProjectPages();
             await this.service.OpenAsync(ServerAddress);
 
-            this.service.Close();
+            await this.service.CloseAsync();
             var projects = await this.service.GetProjectsAsync();
 
             using (Assert.EnterMultipleScope())
@@ -256,7 +256,7 @@ namespace Mycelium.SDK.REST.Tests
             {
                 Assert.That(beforeOpening.FirstError.Code, Is.EqualTo(SessionErrors.NotOpenCode));
                 Assert.That(succeeded.Value, Is.EqualTo(Result.Success));
-                Assert.That(received, Is.SameAs(this.session));
+                Assert.That(received, Is.SameAs(this.service));
                 Assert.That(failed.FirstError.Code, Is.EqualTo(SessionErrors.FailedCode));
                 Assert.That(failed.FirstError.Metadata[SessionErrors.ExceptionKey], Is.InstanceOf<InvalidOperationException>());
             }

@@ -78,8 +78,15 @@ namespace Mycelium.SDK.REST.Tests
             this.client = new Mock<IPsmApiClient>(MockBehavior.Strict);
             this.connection.SetupGet(connection => connection.Client).Returns(this.client.Object);
             this.connection.Setup(connection => connection.Open(ServerAddress, It.IsAny<CancellationToken>())).ReturnsAsync(new PagedResult<Project>());
+            this.connection.Setup(connection => connection.Close());
             this.session = new SessionService(this.connection.Object, NullLogger<SessionService>.Instance);
             this.service = new CommitService(this.session);
+        }
+
+        [TearDown]
+        public async Task TearDown()
+        {
+            await this.session.DisposeAsync();
         }
 
         [Test]
