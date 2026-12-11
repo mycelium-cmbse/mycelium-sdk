@@ -108,13 +108,11 @@ namespace Mycelium.SDK.REST
 
                 try
                 {
-                    if (Volatile.Read(ref this.disposeRequested) != 0)
-                    {
-                        throw new ObjectDisposedException(nameof(SessionService));
-                    }
+                    var admittedOperation = (Volatile.Read(ref this.disposeRequested) == 0 ? operation : null)
+                        ?? throw new ObjectDisposedException(nameof(SessionService));
 
                     cancellationToken.ThrowIfCancellationRequested();
-                    completion.TrySetResult(await operation().ConfigureAwait(false));
+                    completion.TrySetResult(await admittedOperation().ConfigureAwait(false));
                 }
                 catch (OperationCanceledException exception) when (exception.CancellationToken.IsCancellationRequested)
                 {
