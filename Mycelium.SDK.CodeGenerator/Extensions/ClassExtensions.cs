@@ -317,6 +317,26 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
+            /// Queries the concrete classes of the subtree of the class: every concrete class that specializes it directly or indirectly, the
+            /// class itself excluded. The traversal is uml4net's <c>QueryAllDescendantSpecializations</c>, which covers the whole model.
+            /// </summary>
+            /// <returns>
+            /// The concrete descendants of the class, in ordinal name order.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            public IReadOnlyList<IClass> QueryConcreteSubtreeClasses()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.QueryAllDescendantSpecializations()
+                    .Where(specialization => !specialization.IsAbstract)
+                    .OrderBy(specialization => specialization.Name, StringComparer.Ordinal)
+                    .ToArray();
+            }
+
+            /// <summary>
             /// Queries every SQL reference property of the class and its ancestors, which the DAO keeps out of the stored JSON document.
             /// </summary>
             /// <returns>

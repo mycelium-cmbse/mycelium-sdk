@@ -33,6 +33,9 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         {
             ArgumentNullException.ThrowIfNull(handlebars);
 
+            handlebars.RegisterHelper("Class.QueryConcreteSubtreeClasses",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryConcreteSubtreeClasses}}").QueryConcreteSubtreeClasses());
+
             handlebars.RegisterHelper("Class.QueryDtoInterfaceProperties",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryDtoInterfaceProperties}}").QueryDtoInterfaceProperties());
 
