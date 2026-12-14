@@ -131,19 +131,19 @@ These fixtures also exercise the **hand-coded POCO partials** as behaviour, not 
 
 *A failure here means the generated code compiles but behaves wrongly.* Add to these fixtures whenever a template change alters the emitted member shape.
 
-## 6. Failure-path coverage is mandatory
+## 6. Failure-path coverage is mandatory for production code
 
-A fixture that only proves the happy path is incomplete, whatever the subject under test. Every documented throw needs a test that provokes it, and every guard clause needs a case that trips it — an `<exception>` tag with no corresponding test is an untested contract.
+A fixture of production code that only proves the happy path is incomplete. Every documented throw needs a test that provokes it, and every guard clause needs a case that trips it — an `<exception>` tag with no corresponding test is an untested contract.
 
-**Generators additionally must prove the all-or-nothing guarantee**, since a partially-written batch is the failure mode that matters most:
+**The code generator is excepted, by review decision:** "The failure path is only for production code, not for the code-generator part." A generator is verified by comparing its output with the reviewed goldens (§5). Its own guards — the null-argument checks and the checks that fail generation on an unusable model — need no negative test, and none is added with a new generator or a new preflight check. A check beyond the goldens is kept only where the goldens cannot show the result, such as a count over the whole model when the goldens hold a selection.
+
+The generator fixtures written before that decision still hold negative tests, which prove the all-or-nothing guarantee. They are not a pattern for new fixtures:
 
 - `VerifyThatBatchGenerationWritesNoFilesWhenModelValidationFails` (DTO/POCO) — corrupts the in-memory model, asserts `InvalidOperationException`, and then asserts the output directory **was never created**.
 - `VerifyThatSingleEnumIdentifierFailureOccursBeforeDestinationCreation` and `VerifyThatBatchPreflightFailureLeavesNoNewOrModifiedOutput` (Enum) — same contract for the enumeration path.
 - `VerifyThatEnumAndLiteralKeywordsAreEscaped` — proves reserved-keyword escaping actually reaches the output.
 
-When adding a generator or a new preflight check, add the equivalent negative test.
-
-**Exception, by review decision:** `UmlRepositoryGeneratorTestFixture` has no negative test for the generator's own guards — its null-argument checks and its two subtree checks. That generator is verified by comparing its output with the reviewed goldens, and by the check that every abstract class gets exactly one repository.
+`UmlRepositoryGeneratorTestFixture` follows the decision: it has no negative test for its null-argument checks or its two subtree checks, and keeps only the golden comparison and the check that every abstract class gets exactly one repository.
 
 ## 7. Determinism
 
