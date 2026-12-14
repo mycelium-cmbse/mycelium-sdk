@@ -17,7 +17,8 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
 
     /// <summary>
     /// Generates one Functional Data service per Fabric class, abstract classes included, following the UML generalizations down from the base
-    /// service that Fabric hand-writes, and the service provider that resolves the service of a concrete class kind.
+    /// service that Fabric hand-writes, and the service provider that resolves the service of a concrete class kind or of an object by its exact
+    /// DTO class.
     /// </summary>
     public sealed class UmlServiceGenerator : UmlHandleBarsGenerator
     {
