@@ -272,11 +272,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
             {{ #if (#Property.QueryIsAssignedTimestamp property) }}
             dto.{{ #Property.WritePropertyName property }} = reader.GetFieldValue<DateTime>({{ @index }});
             {{ else }}
-            {{ #if (#Property.QueryIsNullable property) }}
-            dto.{{ #Property.WritePropertyName property }} = reader.IsDBNull({{ @index }}) ? null : reader.GetFieldValue<Guid>({{ @index }});
-            {{ else }}
             dto.{{ #Property.WritePropertyName property }} = reader.GetFieldValue<Guid>({{ @index }});
-            {{ /if }}
             {{ /if }}
             {{ /each }}
         }
