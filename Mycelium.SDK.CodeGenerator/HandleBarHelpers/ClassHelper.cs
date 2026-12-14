@@ -216,6 +216,9 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             handlebars.RegisterHelper("Class.QueryManagedTimestamps",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedTimestamps}}").QueryManagedTimestamps());
 
+            handlebars.RegisterHelper("Class.QueryManagedValuesStoredOnUpdate",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedValuesStoredOnUpdate}}").QueryManagedValuesStoredOnUpdate());
+
             handlebars.RegisterHelper("Class.QueryIndexedProperties",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryIndexedProperties}}").QueryIndexedProperties());
 

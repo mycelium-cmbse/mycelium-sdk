@@ -53,8 +53,8 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         /// Thrown when <paramref name="xmiReaderResult" /> or <paramref name="outputDirectory" /> is <see langword="null" />.
         /// </exception>
         /// <exception cref="InvalidOperationException">
-        /// Thrown when the model does not contain exactly one Fabric package, or when an abstract class has no concrete class in its subtree;
-        /// nothing is written in either case.
+        /// Thrown when the model does not contain exactly one Fabric package, when an abstract class has no concrete class in its subtree, or
+        /// when a class of a subtree is not among the generated classes; nothing is written in any of these cases.
         /// </exception>
         public override async Task GenerateAsync(XmiReaderResult xmiReaderResult, DirectoryInfo outputDirectory)
         {
@@ -66,7 +66,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
             var abstractClasses = payload.Classes.Where(umlClass => umlClass.IsAbstract).ToArray();
 
             var generatedFiles = abstractClasses
-                .Select(this.RenderRepository)
+                .Select(umlClass => this.RenderRepository(umlClass, payload.Classes))
                 .Append(this.RenderRepositoryProvider(abstractClasses))
                 .OrderBy(generatedFile => generatedFile.FileName, StringComparer.Ordinal)
                 .ToArray();
@@ -103,23 +103,38 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         }
 
         /// <summary>
-        /// Renders the repository of one abstract class without writing it, after checking that its subtree has a concrete class.
+        /// Renders the repository of one abstract class without writing it, after checking that its subtree has a concrete class and that
+        /// every class of its subtree is generated.
         /// </summary>
         /// <param name="umlClass">
         /// The abstract UML class whose repository is rendered.
+        /// </param>
+        /// <param name="generatedClasses">
+        /// The classes of the batch, which are the only classes that get a DAO.
         /// </param>
         /// <returns>
         /// The <c>&lt;AbstractClass&gt;TypeRepository.cs</c> filename and its formatted source.
         /// </returns>
         /// <exception cref="InvalidOperationException">
-        /// Thrown when no concrete class belongs to the subtree of <paramref name="umlClass" />, so that its repository would read nothing.
+        /// Thrown when no concrete class belongs to the subtree of <paramref name="umlClass" />, so that its repository would read nothing, or
+        /// when a class of that subtree is not among <paramref name="generatedClasses" />, so that its DAO is not generated.
         /// </exception>
-        private GeneratedFile RenderRepository(IClass umlClass)
+        private GeneratedFile RenderRepository(IClass umlClass, IReadOnlyCollection<IClass> generatedClasses)
         {
-            if (umlClass.QueryConcreteSubtreeClasses().Count == 0)
+            var subtreeClasses = umlClass.QueryConcreteSubtreeClasses();
+
+            if (subtreeClasses.Count == 0)
             {
                 throw new InvalidOperationException(
                     $"Class '{umlClass.Name}' has no concrete class in its subtree, so its repository would read nothing.");
+            }
+
+            var classWithoutDao = subtreeClasses.FirstOrDefault(subtreeClass => !generatedClasses.Contains(subtreeClass));
+
+            if (classWithoutDao != null)
+            {
+                throw new InvalidOperationException(
+                    $"Class '{classWithoutDao.Name}' of the subtree of class '{umlClass.Name}' is not among the generated classes, so its DAO is not generated.");
             }
 
             var generatedCode = this.CodeCleanup(this.Templates[RepositoryTemplateName](umlClass));

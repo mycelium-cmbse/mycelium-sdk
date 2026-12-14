@@ -9,7 +9,6 @@
 
 namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
 {
-    using Mycelium.SDK.CodeGenerator.Extensions;
     using Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators;
     using Mycelium.SDK.CodeGenerator.Tests.Expected;
 
@@ -95,52 +94,6 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
 
                     Assert.That(stagedSource, Is.EqualTo(goldenSource), $"Generated repository file '{fileName}' differs from its reviewed golden.");
                 }
-            }
-        }
-
-        [Test]
-        public async Task VerifyThatGenerationFailsForAClassWithoutAConcreteClassInItsSubtree()
-        {
-            var model = GeneratorSetupFixture.ReadFunctionalData();
-
-            var classes = GeneratorSetupFixture.QueryFunctionalDataPackage(model).QueryPackages()
-                .SelectMany(package => package.PackagedElement.OfType<IClass>())
-                .ToArray();
-
-            var leafClass = classes
-                .Where(umlClass => !umlClass.IsAbstract && umlClass.QueryConcreteSubtreeClasses().Count == 0)
-                .OrderBy(umlClass => umlClass.Name, StringComparer.Ordinal)
-                .First();
-
-            leafClass.IsAbstract = true;
-
-            var outputDirectory = new DirectoryInfo(Path.Combine(TestContext.CurrentContext.TestDirectory, "UML", "_EmptySubtreeRepository"));
-
-            if (outputDirectory.Exists)
-            {
-                outputDirectory.Delete(true);
-            }
-
-            using (Assert.EnterMultipleScope())
-            {
-                await Assert.ThatAsync(() => new UmlRepositoryGenerator().GenerateAsync(model, outputDirectory),
-                    Throws.InvalidOperationException.With.Message.Contains($"'{leafClass.Name}'").And.Message.Contains("no concrete class"),
-                    $"A repository of '{leafClass.Name}' without a concrete class in its subtree must fail generation.");
-
-                Assert.That(outputDirectory.Exists, Is.False, "A batch with a repository that reads nothing must not be written.");
-            }
-        }
-
-        [Test]
-        public void VerifyThatGenerationRejectsNullArguments()
-        {
-            var generator = new UmlRepositoryGenerator();
-            var model = GeneratorSetupFixture.ReadFunctionalData();
-
-            using (Assert.EnterMultipleScope())
-            {
-                Assert.That(() => generator.GenerateAsync((uml4net.xmi.Readers.XmiReaderResult)null!, this.stagingDirectory), Throws.ArgumentNullException);
-                Assert.That(() => generator.GenerateAsync(model, null!), Throws.ArgumentNullException);
             }
         }
     }

@@ -217,6 +217,9 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             handlebars.RegisterHelper("Property.QueryIsAssignedOnUpdate",
                 (_, arguments) => arguments.QuerySingle<IProperty>("{{Property.QueryIsAssignedOnUpdate}}").QueryIsAssignedOnUpdate());
 
+            handlebars.RegisterHelper("Property.QueryIsAssignedTimestamp",
+                (_, arguments) => arguments.QuerySingle<IProperty>("{{Property.QueryIsAssignedTimestamp}}").QueryIsAssignedTimestamp());
+
             handlebars.RegisterHelper("Property.WriteSqlLinkTableName", (writer, _, arguments) =>
             {
                 var property = arguments.QuerySingle<IProperty>("{{Property.WriteSqlLinkTableName}}");

@@ -317,11 +317,30 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
-            /// Queries the concrete classes of the subtree of the class: every concrete class that specializes it directly or indirectly, the
-            /// class itself excluded. The traversal is uml4net's <c>QueryAllDescendantSpecializations</c>, which covers the whole model.
+            /// Determines whether the class inherits the <c>Thing</c> class of the Fabric package itself, not any class of that name.
             /// </summary>
             /// <returns>
-            /// The concrete descendants of the class, in ordinal name order.
+            /// <see langword="true" /> when a general classifier of the class is the class named <see cref="XmiResources.ThingClassName" /> that
+            /// the package named <see cref="XmiResources.FunctionalDataPackageName" /> owns.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            public bool IsSubclassOfThing()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.QueryAllGeneralClassifiers()
+                    .Any(general => general is IClass { Name: XmiResources.ThingClassName, Owner: IPackage { Name: XmiResources.FunctionalDataPackageName } });
+            }
+
+            /// <summary>
+            /// Queries the concrete classes of the subtree of the class: every concrete class that specializes it directly or indirectly and
+            /// inherits <c>Thing</c>, the class itself excluded. The traversal is uml4net's <c>QueryAllDescendantSpecializations</c>, which covers
+            /// the whole model.
+            /// </summary>
+            /// <returns>
+            /// The concrete descendants of the class that inherit <c>Thing</c>, in ordinal name order.
             /// </returns>
             /// <exception cref="ArgumentNullException">
             /// Thrown when the class is <see langword="null" />.
@@ -331,7 +350,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
                 ArgumentNullException.ThrowIfNull(umlClass);
 
                 return umlClass.QueryAllDescendantSpecializations()
-                    .Where(specialization => !specialization.IsAbstract)
+                    .Where(specialization => !specialization.IsAbstract && specialization.IsSubclassOfThing())
                     .OrderBy(specialization => specialization.Name, StringComparer.Ordinal)
                     .ToArray();
             }
@@ -499,6 +518,32 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
 
                 return umlClass.QueryDtoImplementationProperties()
                     .Where(property => property.QueryIsAssignedTimestamp())
+                    .ToArray();
+            }
+
+            /// <summary>
+            /// Queries the managed values of the class and its ancestors that the document update of the class's DAO returns, so that the updated
+            /// object carries what the database stored: every managed date and time value that has an <c>onAction</c> value, then every managed
+            /// reference column assigned on creation only, whose stored value an update keeps.
+            /// </summary>
+            /// <returns>
+            /// The managed date and time values of <c>QueryManagedTimestamps</c>, followed by the scalar reference columns of the inheritance
+            /// chain, from the root down to the class, that are assigned on creation only.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when a managed property with an <c>onAction</c> value is neither a single reference nor a single date and time value.
+            /// </exception>
+            public IReadOnlyList<IProperty> QueryManagedValuesStoredOnUpdate()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.QueryManagedTimestamps()
+                    .Concat(umlClass.QuerySqlInheritanceChain()
+                        .SelectMany(chainClass => chainClass.QuerySqlColumnProperties())
+                        .Where(property => property.QueryIsAssignedOnCreateOnly()))
                     .ToArray();
             }
 

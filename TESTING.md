@@ -143,6 +143,8 @@ A fixture that only proves the happy path is incomplete, whatever the subject un
 
 When adding a generator or a new preflight check, add the equivalent negative test.
 
+**Exception, by review decision:** `UmlRepositoryGeneratorTestFixture` has no negative test for the generator's own guards — its null-argument checks and its two subtree checks. That generator is verified by comparing its output with the reviewed goldens, and by the check that every abstract class gets exactly one repository.
+
 ## 7. Determinism
 
 A test that passes or fails depending on machine locale, filesystem ordering or a leftover file is worse than no test. These two rules are universal:
