@@ -51,6 +51,8 @@ namespace Mycelium.SDK.REST.Tests
         private Guid branchId;
         private Guid head;
         private IPsmApiClient connectedClient;
+        private (Guid ProjectId, Guid BranchId)? nativeBranch;
+        private (Guid ProjectId, Guid CommitId)? nativeCommit;
 
         [SetUp]
         public async Task SetUp()
@@ -64,11 +66,30 @@ namespace Mycelium.SDK.REST.Tests
             this.connectedClient = this.client.Object;
             this.native.SetupGet(x => x.Client).Returns(() => this.connectedClient);
             this.native.SetupGet(x => x.Assembler).Returns(this.assembler);
+            this.nativeBranch = null;
+            this.nativeCommit = null;
+            this.native.SetupGet(x => x.CurrentBranch).Returns(() => this.nativeBranch);
+            this.native.SetupGet(x => x.CurrentCommit).Returns(() => this.nativeCommit);
+            this.native.Setup(x => x.LoadBranchHead(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .Returns(async (Guid project, Guid branch, CancellationToken token) =>
+                {
+                    var target = await this.client.Object.GetBranchesByProjectAndIdAsync(project, branch, token);
+                    await this.LoadNativeFixtureAsync(project, target.Head, token);
+                    this.nativeBranch = (project, branch);
+                });
+            this.native.Setup(x => x.LoadCommit(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .Returns(async (Guid project, Guid commit, CancellationToken token) =>
+                {
+                    await this.LoadNativeFixtureAsync(project, commit, token);
+                    this.nativeBranch = null;
+                });
             this.native.Setup(x => x.Open(ServerAddress, It.IsAny<CancellationToken>()))
                 .Callback(() => this.connectedClient = this.client.Object).ReturnsAsync(new PagedResult<Project>());
             this.native.Setup(x => x.Close()).Callback(() =>
             {
                 this.connectedClient = null;
+                this.nativeBranch = null;
+                this.nativeCommit = null;
                 this.assembler.Synchronize([], this.assembler.Cache.Keys.ToArray());
             });
             this.service = new SessionService(this.native.Object, NullLogger<SessionService>.Instance);
@@ -214,7 +235,7 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(this.service.LocalHead, Is.EqualTo(this.head));
             }
 
-            this.native.Verify(x => x.LoadCommit(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+            this.native.Verify(x => x.LoadBranchHead(this.projectId, this.branchId, It.IsAny<CancellationToken>()), Times.Exactly(2));
         }
 
         [Test]
@@ -440,10 +461,10 @@ namespace Mycelium.SDK.REST.Tests
             var change = this.Change();
             this.Delta(change, [Version(Element(Guid.NewGuid(), "Partial"))]);
             var failing = new Mock<IAssembler>(MockBehavior.Strict);
-            failing.Setup(x => x.Synchronize(It.IsAny<IEnumerable<IElement>>(), It.IsAny<IEnumerable<Guid>>()))
-                .Callback<IEnumerable<IElement>, IEnumerable<Guid>>((elements, deleted) =>
+            failing.Setup(x => x.Synchronize(It.IsAny<IEnumerable<SysML2.NET.PIM.DTO.DataVersion>>()))
+                .Callback<IEnumerable<SysML2.NET.PIM.DTO.DataVersion>>(versions =>
                 {
-                    this.assembler.Synchronize(elements, deleted);
+                    this.assembler.Synchronize(versions);
                     throw new InvalidOperationException("Assembly interrupted");
                 });
             this.native.SetupGet(x => x.Assembler).Returns(failing.Object);
@@ -471,7 +492,7 @@ namespace Mycelium.SDK.REST.Tests
 
             var result = await this.service.ExecuteAsync((context, token) => context.LoadCommit(this.projectId, otherCommit, token));
 
-            await Assert.ThatAsync(() => this.service.LoadCommit(this.projectId, otherCommit, CancellationToken.None), Throws.TypeOf<ModelReadException>());
+            await Assert.ThatAsync(() => this.service.LoadCommit(this.projectId, otherCommit, CancellationToken.None), Throws.TypeOf<HttpRequestException>());
 
             using (Assert.EnterMultipleScope())
             {
@@ -655,6 +676,8 @@ namespace Mycelium.SDK.REST.Tests
             this.native.Setup(connection => connection.Close()).Callback(() =>
             {
                 this.connectedClient = null;
+                this.nativeBranch = null;
+                this.nativeCommit = null;
                 this.assembler.Synchronize([], this.assembler.Cache.Keys.ToArray());
                 closed.TrySetResult();
             });
@@ -713,6 +736,22 @@ namespace Mycelium.SDK.REST.Tests
             Assert.That(applied.IsError, Is.False);
             Assert.That(this.service.LocalHead, Is.EqualTo(following.CommitId));
         }
+        private async Task LoadNativeFixtureAsync(Guid project, Guid? commit, CancellationToken token)
+        {
+            if (commit is { } cached && this.nativeCommit == (project, cached))
+            {
+                return;
+            }
+
+            var elements = commit is { } id
+                ? (await this.client.Object.GetElementsByProjectCommitAsync(project, id, cancellationToken: token)).Records
+                : [];
+
+            token.ThrowIfCancellationRequested();
+            this.native.Object.Assembler.Synchronize(elements, this.assembler.Cache.Keys.Except(elements.Select(element => element.Id)).ToArray());
+            this.nativeCommit = commit is { } headId ? (project, headId) : null;
+        }
+
         private async Task LoadBranchAsync(Guid? commit, IReadOnlyList<IElement> elements = null)
         {
             this.client.Setup(x => x.GetBranchesByProjectAndIdAsync(this.projectId, this.branchId, It.IsAny<CancellationToken>()))

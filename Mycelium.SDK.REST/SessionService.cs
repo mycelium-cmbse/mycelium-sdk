@@ -95,6 +95,7 @@ namespace Mycelium.SDK.REST
 
             this.PublishRevision(null);
             this.appliedCommits.Clear();
+            this.nativeModelStale = false;
 
             var server = Describe(address);
 
@@ -103,7 +104,7 @@ namespace Mycelium.SDK.REST
                 this.logger.LogDebug("Opening a connection to {Server}", server);
             }
 
-            var read = await this.ReadPagesAsync(token => this.session.Open(address, token), (parameters, token) => this.session.Client.GetProjectsAsync(parameters, token), null, cancellationToken);
+            var read = await this.ReadPagesAsync((parameters, token) => parameters == null ? this.session.Open(address, token) : this.session.Client.GetProjectsAsync(parameters, token), null, cancellationToken);
 
             if (read.IsError)
             {
@@ -140,7 +141,7 @@ namespace Mycelium.SDK.REST
                 return Task.FromResult<ErrorOr<IReadOnlyList<Project>>>(SessionErrors.NotOpen);
             }
 
-            return this.ReadPagesAsync(token => this.session.Client.GetProjectsAsync(queryParameters, token), (parameters, token) => this.session.Client.GetProjectsAsync(parameters, token), queryParameters, cancellationToken);
+            return this.ReadPagesAsync(this.session.Client.GetProjectsAsync, queryParameters, cancellationToken);
         }
 
         /// <summary>
@@ -211,8 +212,7 @@ namespace Mycelium.SDK.REST
                 return Task.FromResult<ErrorOr<IReadOnlyList<T>>>(SessionErrors.NotOpen);
             }
 
-            return this.ReadPagesAsync(token => request(this, queryParameters ?? new QueryParameters(), token),
-                (parameters, token) => request(this, parameters, token), queryParameters, cancellationToken);
+            return this.ReadPagesAsync((parameters, token) => request(this, parameters, token), queryParameters ?? new QueryParameters(), cancellationToken);
         }
 
         /// <summary>
@@ -230,6 +230,7 @@ namespace Mycelium.SDK.REST
             var server = this.ServerAddress is { } address ? Describe(address) : null;
             this.PublishRevision(null);
             this.appliedCommits.Clear();
+            this.nativeModelStale = false;
             this.session.Close();
 
             if (server != null && this.logger.IsEnabled(LogLevel.Information))
@@ -251,51 +252,16 @@ namespace Mycelium.SDK.REST
         /// <returns>The scheme, host, port and path of the address.</returns>
         private static string Describe(Uri address) => address.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
 
-        /// <summary>
-        /// Reads the first page, then the next ones by following the cursor of the page before, with the page size the caller
-        /// asked for. A cursor that repeats gives <see cref="SessionErrors.Unavailable" />.
-        /// </summary>
+        /// <summary>Reads all pages with the native cursor reader and maps protocol or request failures.</summary>
         /// <typeparam name="T">The type of the records.</typeparam>
-        /// <param name="firstPage">The request of the first page.</param>
-        /// <param name="nextPage">The request of a next page, which receives its query parameters.</param>
-        /// <param name="queryParameters">The query parameters of the caller, read and never changed, or <see langword="null" />.</param>
+        /// <param name="readPage">The request for one page.</param>
+        /// <param name="queryParameters">The parameters for the first page.</param>
         /// <param name="cancellationToken">The token that cancels the request.</param>
-        /// <returns>The records of every page, or the error of the first page that failed.</returns>
-        private async Task<ErrorOr<IReadOnlyList<T>>> ReadPagesAsync<T>(Func<CancellationToken, Task<PagedResult<T>>> firstPage, Func<QueryParameters, CancellationToken, Task<PagedResult<T>>> nextPage, QueryParameters queryParameters, CancellationToken cancellationToken)
+        /// <returns>The complete records or the mapped error.</returns>
+        private Task<ErrorOr<IReadOnlyList<T>>> ReadPagesAsync<T>(Func<QueryParameters, CancellationToken, Task<PagedResult<T>>> readPage,
+            QueryParameters queryParameters, CancellationToken cancellationToken)
         {
-            var page = await this.RequestAsync(firstPage, cancellationToken);
-            var records = new List<T>();
-            var readCursors = new HashSet<string>(StringComparer.Ordinal);
-
-            while (!page.IsError)
-            {
-                records.AddRange(page.Value.Records ?? []);
-
-                if (page.Value.Next is not { } cursor)
-                {
-                    if (this.logger.IsEnabled(LogLevel.Debug))
-                    {
-                        this.logger.LogDebug("Read {RecordCount} {RecordType} records over {PageCount} pages", records.Count, typeof(T).Name, readCursors.Count + 1);
-                    }
-
-                    return records;
-                }
-
-                if (!readCursors.Add(cursor.Token))
-                {
-                    if (this.logger.IsEnabled(LogLevel.Warning))
-                    {
-                        this.logger.LogWarning("The model server returned the cursor of an already read page of {RecordType} records; reading stopped", typeof(T).Name);
-                    }
-
-                    return SessionErrors.Unavailable();
-                }
-
-                var parameters = new QueryParameters { PageSize = queryParameters?.PageSize ?? 0, PageAfter = cursor };
-                page = await this.RequestAsync(token => nextPage(parameters, token), cancellationToken);
-            }
-
-            return page.Errors;
+            return this.RequestAsync(token => PageReader.ReadAllAsync(readPage, queryParameters, token), cancellationToken);
         }
 
         /// <summary>
@@ -326,9 +292,9 @@ namespace Mycelium.SDK.REST
         /// <returns>The error, carrying the exception.</returns>
         private Error ToError(Exception exception, CancellationToken cancellationToken)
         {
-            if (exception is ModelReadException read)
+            if (exception is InvalidOperationException { Message: "The server linked a page that it already returned." })
             {
-                return read.Error;
+                return SessionErrors.Unavailable(exception);
             }
 
             if (exception is OperationCanceledException && cancellationToken.IsCancellationRequested)

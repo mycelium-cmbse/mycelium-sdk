@@ -88,8 +88,22 @@ namespace Mycelium.SDK.REST.Tests
                 {
                     Assert.That(result.IsError, Is.False, result.IsError ? result.FirstError.Description : "Delta applied.");
                     Assert.That(emissions, Is.EqualTo(1));
-                    server.VerifyNoOutstandingExpectation();
                 }
+
+                // Reloading the native cached head must undo the delta, not reuse the mutated graph.
+                server.Expect(HttpMethod.Get, $"{projectUri}/commits/{head}/elements").Respond("application/json",
+                    $$$"""[{"@type":"Package","@id":"{{{retained}}}","elementId":"{{{retained}}}","declaredName":"Before"}]""");
+                var reloaded = await session.ExecuteAsync((context, token) => context.LoadCommit(project, head, token));
+
+                using (Assert.EnterMultipleScope())
+                {
+                    Assert.That(reloaded.IsError, Is.False);
+                    Assert.That(session.CurrentBranch, Is.Null);
+                    Assert.That(session.LocalHead, Is.EqualTo(head));
+                    Assert.That(((Package)original).DeclaredName, Is.EqualTo("Before"));
+                }
+
+                server.VerifyNoOutstandingExpectation();
             }
             finally
             {

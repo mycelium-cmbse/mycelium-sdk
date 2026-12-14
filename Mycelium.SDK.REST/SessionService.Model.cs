@@ -33,6 +33,9 @@ namespace Mycelium.SDK.REST
         /// <summary>The immutable completed metadata published by the single queue reader.</summary>
         private ModelRevision model;
 
+        /// <summary>Tracks whether SDK delta application has invalidated the native session load cache.</summary>
+        private bool nativeModelStale;
+
         /// <summary>Publishes only metadata, never DTO payloads, to subscriber-owned subscriptions.</summary>
         private event Action<ModelChangeNotification> modelChangeApplied;
 
@@ -44,6 +47,9 @@ namespace Mycelium.SDK.REST
 
         /// <summary>Gets the last completed branch target without blocking model processing.</summary>
         public SessionBranch ActiveBranch => this.QueryModel()?.Branch;
+
+        /// <summary>Gets the branch represented by the last completed model revision.</summary>
+        public (Guid ProjectId, Guid BranchId)? CurrentBranch => this.ActiveBranch is { } branch ? (branch.ProjectId, branch.BranchId) : null;
 
         /// <summary>Gets the project and commit of the last completed model revision.</summary>
         /// <remarks>The native connection's initial-load cache is not used as revision authority after delta application.</remarks>
@@ -69,9 +75,7 @@ namespace Mycelium.SDK.REST
             ValidateIdentity(branchId, nameof(branchId));
             return this.QueueAsync(async () =>
             {
-                var client = this.QueryOpenModelClient();
-                var branch = await client.GetBranchesByProjectAndIdAsync(projectId, branchId, cancellationToken).ConfigureAwait(false);
-                await this.LoadModelAsync(client, projectId, new SessionBranch(projectId, branchId), branch.Head, cancellationToken).ConfigureAwait(false);
+                await this.LoadNativeModelAsync(() => this.session.LoadBranchHead(projectId, branchId, cancellationToken), cancellationToken).ConfigureAwait(false);
                 return Result.Success;
             }, cancellationToken);
         }
@@ -89,7 +93,7 @@ namespace Mycelium.SDK.REST
             ValidateIdentity(commitId, nameof(commitId));
             return this.QueueAsync(async () =>
             {
-                await this.LoadModelAsync(this.QueryOpenModelClient(), projectId, null, commitId, cancellationToken).ConfigureAwait(false);
+                await this.LoadNativeModelAsync(() => this.session.LoadCommit(projectId, commitId, cancellationToken), cancellationToken).ConfigureAwait(false);
                 return Result.Success;
             }, cancellationToken);
         }
@@ -133,8 +137,7 @@ namespace Mycelium.SDK.REST
                 return ModelChangeApplication.CatchUpRequired;
             }
 
-            var read = await this.ReadPagesAsync(token => current.Client.GetChangesByProjectCommitAsync(change.ProjectId, change.CommitId, cancellationToken: token),
-                (parameters, token) => current.Client.GetChangesByProjectCommitAsync(change.ProjectId, change.CommitId, parameters, token), null, cancellationToken).ConfigureAwait(false);
+            var read = await this.ReadPagesAsync((parameters, token) => current.Client.GetChangesByProjectCommitAsync(change.ProjectId, change.CommitId, parameters, token), null, cancellationToken).ConfigureAwait(false);
 
             if (read.IsError)
             {
@@ -175,98 +178,86 @@ namespace Mycelium.SDK.REST
                 && current.ProjectId == notification.ProjectId && current.Branch?.BranchId == notification.BranchId;
         }
 
-        /// <summary>Validates an entire delta before touching the assembler and releases all payload references afterward.</summary>
+        /// <summary>Applies the REST delta through the assembler's native PIM overload.</summary>
         /// <param name="versions">The transient change records.</param>
-        /// <returns>Success or a payload/assembler failure without an Applied emission.</returns>
+        /// <returns>Success or a classified validation or assembler failure.</returns>
         private ErrorOr<Success> SynchronizeChange(IReadOnlyList<DataVersion> versions)
         {
-            IElement[] elements = [];
-            var identities = new HashSet<Guid>();
-
             try
             {
-                foreach (var version in versions)
-                {
-                    if (version?.Identity == null || version.Identity.Id == Guid.Empty || !identities.Add(version.Identity.Id)
-                        || version.Payload != null && (version.Payload is not IElement element || element.Id != version.Identity.Id))
-                    {
-                        return Error.Validation("Model.InvalidDelta", "A delta must contain unique model identities and matching element payloads or explicit deletions.");
-                    }
-                }
-
-                elements = versions.Select(version => version.Payload).OfType<IElement>().ToArray();
-                var deleted = versions.Where(version => version.Payload == null).Select(version => version.Identity.Id).ToArray();
-
-                try
-                {
-                    this.Assembler.Synchronize(elements, deleted);
-                    return Result.Success;
-                }
-                catch (Exception exception)
-                {
-                    this.InvalidateModel();
-                    this.appliedCommits.Clear();
-                    return SessionErrors.Failed(exception);
-                }
+                this.Assembler.Synchronize(versions.Select(version => version?.ToPim()));
+                this.nativeModelStale = true;
+                return Result.Success;
             }
-            finally
+            catch (Exception exception) when (exception is ArgumentException { ParamName: "versions" } or NotSupportedException)
             {
-                Array.Clear(elements, 0, elements.Length);
-
-                if (versions is List<DataVersion> ownedVersions)
-                {
-                    ownedVersions.Clear();
-                }
+                return Error.Validation("Model.InvalidDelta", exception.Message);
+            }
+            catch (Exception exception)
+            {
+                this.InvalidateModel();
+                return SessionErrors.Failed(exception);
             }
         }
 
-        /// <summary>Loads a complete revision on the single reader and publishes it after synchronization.</summary>
-        /// <param name="client">The captured native connection.</param>
-        /// <param name="projectId">The project identity.</param>
-        /// <param name="branch">The branch target, or null for a detached commit.</param>
-        /// <param name="head">The commit to read, or null for an empty branch.</param>
-        /// <param name="cancellationToken">The retrieval cancellation token.</param>
-        /// <returns>The completion of loading the revision.</returns>
-        private async Task LoadModelAsync(IPsmApiClient client, Guid projectId, SessionBranch branch, Guid? head, CancellationToken cancellationToken)
+        /// <summary>Uses the native loader and publishes its completed branch and commit as one SDK snapshot.</summary>
+        /// <param name="load">The native model load.</param>
+        /// <param name="cancellationToken">The token that cancels any required cache refresh.</param>
+        /// <returns>The completion of loading and publication.</returns>
+        private async Task LoadNativeModelAsync(Func<Task> load, CancellationToken cancellationToken)
         {
-            IReadOnlyList<IElement> elements = [];
-
-            if (head is { } commitId)
+            if (!this.IsOpen)
             {
-                var read = await this.ReadPagesAsync(token => client.GetElementsByProjectCommitAsync(projectId, commitId, cancellationToken: token),
-                    (parameters, token) => client.GetElementsByProjectCommitAsync(projectId, commitId, queryParameters: parameters, cancellationToken: token), null, cancellationToken).ConfigureAwait(false);
-
-                if (read.IsError)
-                {
-                    throw new ModelReadException(read.FirstError);
-                }
-
-                elements = read.Value;
+                throw new InvalidOperationException("No session connection is open.");
             }
 
             try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var kept = elements.Select(element => element.Id).ToHashSet();
+                var previous = this.session.CurrentCommit;
+                await load().ConfigureAwait(false);
 
-                try
+                // The native loader skips an immutable commit it believes is still assembled.
+                if (this.nativeModelStale && this.session.CurrentCommit is { } cachedCommit && cachedCommit == previous)
                 {
-                    this.Assembler.Synchronize(elements, this.Assembler.Cache.Keys.Where(id => !kept.Contains(id)).ToArray());
-                }
-                catch
-                {
-                    this.InvalidateModel();
-                    throw;
+                    await this.RefreshCachedCommitAsync(cachedCommit.ProjectId, cachedCommit.CommitId, cancellationToken).ConfigureAwait(false);
                 }
             }
-            finally
+            catch (Exception exception) when (exception is not (OperationCanceledException or System.Net.Http.HttpRequestException
+                or SysML2.NET.REST.Exceptions.PsmApiException or System.Text.Json.JsonException)
+                && exception is not InvalidOperationException { Message: "The server linked a page that it already returned." })
             {
-                if (elements is List<IElement> ownedElements)
-                {
-                    ownedElements.Clear();
-                }
+                this.InvalidateModel();
+                throw;
             }
 
+            var scope = this.session.CurrentBranch;
+            var commit = this.session.CurrentCommit;
+            var branch = scope is { } loaded ? new SessionBranch(loaded.ProjectId, loaded.BranchId) : null;
+            this.PublishLoadedModel(this.Client, scope?.ProjectId ?? commit?.ProjectId, branch, commit?.CommitId);
+            this.nativeModelStale = false;
+        }
+
+        /// <summary>Restores the native cached commit after an SDK delta changed its graph.</summary>
+        /// <param name="projectId">The project identity.</param>
+        /// <param name="commitId">The cached commit identity.</param>
+        /// <param name="cancellationToken">The retrieval cancellation token.</param>
+        /// <returns>The completion of the cache refresh.</returns>
+        private async Task RefreshCachedCommitAsync(Guid projectId, Guid commitId, CancellationToken cancellationToken)
+        {
+            var elements = await PageReader.ReadAllAsync((parameters, token) => this.Client.GetElementsByProjectCommitAsync(projectId, commitId,
+                queryParameters: parameters, cancellationToken: token), cancellationToken: cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var kept = elements.Select(element => element.Id).ToHashSet();
+            this.Assembler.Synchronize(elements, this.Assembler.Cache.Keys.Where(id => !kept.Contains(id)).ToArray());
+        }
+
+        /// <summary>Publishes the loaded model and resets notification deduplication to its head.</summary>
+        /// <param name="client">The current native client.</param>
+        /// <param name="projectId">The loaded project, if available.</param>
+        /// <param name="branch">The loaded branch, if any.</param>
+        /// <param name="head">The loaded commit, if any.</param>
+        private void PublishLoadedModel(IPsmApiClient client, Guid? projectId, SessionBranch branch, Guid? head)
+        {
             this.PublishRevision(new ModelRevision(client, this.ServerAddress, projectId, branch, head));
             this.appliedCommits.Clear();
 
@@ -283,6 +274,7 @@ namespace Mycelium.SDK.REST
         /// <summary>Invalidates model metadata after partial assembly while retaining the connection.</summary>
         private void InvalidateModel()
         {
+            this.nativeModelStale = true;
             var current = this.QueryModel();
             this.PublishRevision(current == null ? null : new ModelRevision(current.Client, current.ServerAddress));
             this.appliedCommits.Clear();
@@ -291,11 +283,6 @@ namespace Mycelium.SDK.REST
         /// <summary>Reads the last immutable revision without blocking the processing loop.</summary>
         /// <returns>The last published revision, or null while disconnected.</returns>
         private ModelRevision QueryModel() => Volatile.Read(ref this.model);
-
-        /// <summary>Requires an open native connection before a model request.</summary>
-        /// <returns>The current client.</returns>
-        /// <exception cref="InvalidOperationException">The session is closed.</exception>
-        private IPsmApiClient QueryOpenModelClient() => this.IsOpen ? this.Client : throw new InvalidOperationException("No session connection is open.");
 
         /// <summary>Rejects empty model target identities.</summary>
         /// <param name="identity">The supplied identity.</param>
