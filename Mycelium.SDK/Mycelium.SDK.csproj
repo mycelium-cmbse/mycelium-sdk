@@ -3,7 +3,7 @@
     <PropertyGroup>
         <TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>
         <LangVersion>14.0</LangVersion>
-        <Version>0.6.0</Version>
+        <Version>0.7.0</Version>
         <Description>The SDK for the Mycelium platform.</Description>
         <PackageId>Mycelium.SDK</PackageId>
         <Company>Starion Group S.A.</Company>
@@ -13,7 +13,10 @@
         <RepositoryType>Git</RepositoryType>
         <Authors>Sam Gerene, Antoine Théate, Régis André, Tanase-Marius Manafu, Omrane Haj Mohamed</Authors>
         <RequireLicenseAcceptance>true</RequireLicenseAcceptance>
-        <PackageReleaseNotes>Adds the shared Session DTO carrying the authenticated User account and push-availability flag for Functional Data Service session bootstrap (#131).</PackageReleaseNotes>
+        <PackageReleaseNotes>
+            [Add] StandardLibraryCatalog identifies the SysML v2 standard library projects by name-based version 5 UUIDs and derives the default branch, commit and tag ids of each release, so a client can attach a library through ProjectUsage without querying the server (#141)
+            [Add] Guid.CreateNameBasedUuid creates the RFC 4122 version 5 UUID of a name within a name space, and Guid.UrlNamespace exposes the NameSpace_URL name space (#141)
+        </PackageReleaseNotes>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <GenerateSBOM>true</GenerateSBOM>
         <Nullable>disable</Nullable>
