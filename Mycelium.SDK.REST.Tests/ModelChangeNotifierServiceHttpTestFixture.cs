@@ -41,7 +41,7 @@ namespace Mycelium.SDK.REST.Tests
             var assembler = new Assembler();
             var native = new Session(factory.Object, new DeSerializer(), new Serializer(), assembler);
             var session = new SessionService(native, NullLogger<SessionService>.Instance);
-            var notifier = session;
+            var notifier = new ModelChangeNotifierService(session, NullLogger<ModelChangeNotifierService>.Instance);
             var project = Guid.NewGuid();
             var branch = Guid.NewGuid();
             var head = Guid.NewGuid();
@@ -100,7 +100,7 @@ namespace Mycelium.SDK.REST.Tests
                 {
                     Assert.That(reloaded.IsError, Is.False);
                     Assert.That(session.CurrentBranch, Is.Null);
-                    Assert.That(session.LocalHead, Is.EqualTo(head));
+                    Assert.That(notifier.LocalHead, Is.EqualTo(head));
                     Assert.That(((Package)original).DeclaredName, Is.EqualTo("Before"));
                 }
 

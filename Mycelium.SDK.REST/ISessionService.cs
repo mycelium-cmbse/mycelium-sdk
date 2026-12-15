@@ -64,6 +64,7 @@ namespace Mycelium.SDK.REST
         /// <summary>
         /// Runs an operation on the context of the open session, such as loading a commit, which cannot open or close the session.
         /// </summary>
+        /// <remarks>A completed command remains successful if the connection retires before its result is returned.</remarks>
         /// <param name="operation">The operation, which receives the context of the session and the token that cancels it.</param>
         /// <param name="cancellationToken">The token that cancels the operation.</param>
         /// <returns>Success, or the error that tells why the operation failed.</returns>
@@ -74,7 +75,7 @@ namespace Mycelium.SDK.REST
         /// Reads every page of a list of the open connection, following the cursor of each page.
         /// </summary>
         /// <typeparam name="T">The type of the records of the list.</typeparam>
-        /// <param name="page">The request of one page, which receives the context of the session, the query parameters of the page and the token that cancels it.</param>
+        /// <param name="page">The request of one page, which receives a context pinned to the original connection, the page parameters and the cancellation token.</param>
         /// <param name="queryParameters">The query parameters of the first page, such as its size, or <see langword="null" />; they are not changed.</param>
         /// <param name="cancellationToken">The token that cancels the request.</param>
         /// <returns>The records of every page, or the error that tells why they cannot be read.</returns>
@@ -83,7 +84,7 @@ namespace Mycelium.SDK.REST
             QueryParameters queryParameters = null, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Requests closure of the connection and release of its model.
+        /// Retires the connection immediately and schedules native closure after any active model mutation.
         /// </summary>
         /// <remarks>A queued model session offers IModelSessionService.CloseAsync when completion must be awaited.</remarks>
         void Close();

@@ -282,7 +282,9 @@ Mycelium.SDK.REST (netstandard2.1; net10.0)
   ├── SessionService.cs              - ErrorOr session over the SysML2.NET REST client
   ├── SessionService.Model.cs        - queued native model operations and immutable revision publication
   ├── SessionService.Queue.cs        - single-reader operation ordering and lifetime
-  ├── SessionService.Requests.cs     - queued connection and REST entry points
+  ├── SessionService.Requests.cs     - connection lifecycle and unqueued reads
+  ├── SessionService.ReadContext.cs  - connection-bound client and queued model operations
+  ├── ModelChangeNotifierService.cs  - branch-scoped notification application and ordered delivery
   ├── CommitService.cs               - ErrorOr submission of one change set as a commit
   └── ChangeSet.cs                   - identity-keyed pending puts and deletions
 

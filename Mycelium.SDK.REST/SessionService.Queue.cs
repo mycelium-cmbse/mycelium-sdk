@@ -11,7 +11,6 @@ namespace Mycelium.SDK.REST
 {
     using System;
     using System.Reactive;
-    using System.Reactive.Concurrency;
     using System.Reactive.Linq;
     using System.Reactive.Subjects;
     using System.Threading;
@@ -19,129 +18,177 @@ namespace Mycelium.SDK.REST
 
     using ErrorOr;
 
+    using Microsoft.Extensions.Logging;
+
     public sealed partial class SessionService
     {
         /// <summary>The single stream of cold operations admitted by this session.</summary>
         private readonly Subject<IObservable<Unit>> pendingOperations = new();
 
-        /// <summary>Serializes concurrent producers without executing model work on a producer's call stack.</summary>
-        private readonly ISubject<IObservable<Unit>> operationWriter;
+        /// <summary>Orders admission and connection retirement, never native work or subscriber delivery.</summary>
+        private readonly object admission = new();
 
         /// <summary>Owns the single-reader processing subscription until shutdown finishes.</summary>
         private readonly IDisposable operationProcessing;
 
-        /// <summary>Completes after the final close and processing-subscription cleanup.</summary>
+        /// <summary>Completes once the reader has drained after disposal.</summary>
         private readonly TaskCompletionSource<bool> shutdownComplete = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        /// <summary>Prevents admission after disposal is requested.</summary>
-        private int disposeRequested;
+        /// <summary>Identifies and cancels work admitted to the current connection, including opening.</summary>
+        private CancellationTokenSource connection;
 
-        /// <summary>Stops admission, cancels unstarted work and closes the connection after the active operation finishes.</summary>
+        /// <summary>The native close barrier shared by concurrent callers.</summary>
+        private Task<ErrorOr<Success>> closing = Task.FromResult<ErrorOr<Success>>(Result.Success);
+
+        /// <summary>Prevents further admission once shutdown starts.</summary>
+        private volatile bool disposed;
+
+        /// <summary>Retires the connection and finishes the queue after native cleanup.</summary>
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref this.disposeRequested, 1) != 0)
-            {
-                return;
-            }
-
-            this.operationWriter.OnNext(Observable.Defer(() =>
-            {
-                try
-                {
-                    this.CloseCore();
-                }
-                catch (Exception exception)
-                {
-                    this.ToError(exception, CancellationToken.None);
-                }
-
-                return Observable.Empty<Unit>();
-            }));
-            this.operationWriter.OnCompleted();
+            this.Retire(true);
         }
 
-        /// <summary>Stops admission and awaits model release and queue cleanup.</summary>
-        /// <returns>The completion of shutdown, including an active operation admitted before disposal.</returns>
+        /// <summary>Retires the connection and waits for native cleanup and reader shutdown.</summary>
+        /// <returns>The completion of shutdown.</returns>
         public ValueTask DisposeAsync()
         {
             this.Dispose();
             return new ValueTask(this.shutdownComplete.Task);
         }
 
-        /// <summary>Enqueues an error-returning operation and classifies an admission or execution failure once.</summary>
-        /// <typeparam name="T">The successful operation result.</typeparam>
-        /// <param name="operation">The operation to execute on the processing loop.</param>
-        /// <param name="cancellationToken">The token checked before execution.</param>
-        /// <returns>The queued result or the existing session error.</returns>
-        private async Task<ErrorOr<T>> QueueRequestAsync<T>(Func<Task<ErrorOr<T>>> operation, CancellationToken cancellationToken)
+        /// <summary>Unpublishes the revision immediately and reserves the next native operation for closure.</summary>
+        /// <param name="dispose">Whether to stop accepting work permanently.</param>
+        /// <returns>The completion of native closure.</returns>
+        private Task<ErrorOr<Success>> Retire(bool dispose)
         {
-            try
+            CancellationTokenSource retired;
+            Task<ErrorOr<Success>> completion;
+
+            lock (this.admission)
             {
-                return await this.QueueAsync(operation, cancellationToken).ConfigureAwait(false);
+                if (this.disposed)
+                {
+                    return this.closing;
+                }
+
+                retired = this.connection;
+                this.connection = null;
+                var address = this.ServerAddress;
+                this.PublishRevision(null);
+
+                if (retired != null)
+                {
+                    this.closing = this.EnqueueAsync(_ => this.CloseCoreAsync(address), CancellationToken.None, CancellationToken.None);
+                }
+
+                completion = this.closing;
+
+                if (dispose)
+                {
+                    this.disposed = true;
+                    this.pendingOperations.OnCompleted();
+                }
             }
-            catch (Exception exception)
+
+            this.CancelConnection(retired);
+            return completion;
+        }
+
+        /// <summary>Cancels pending admissions and active requests outside the admission lock.</summary>
+        /// <param name="retired">The retired lifetime, if any.</param>
+        private void CancelConnection(CancellationTokenSource retired)
+        {
+            if (retired == null)
             {
-                return this.ToError(exception, cancellationToken);
+                return;
+            }
+
+            using (retired)
+            {
+                try
+                {
+                    retired.Cancel();
+                }
+                catch (AggregateException exception)
+                {
+                    this.logger.LogError(exception, "A session cancellation callback failed");
+                }
             }
         }
 
-        /// <summary>Admits one cold operation whose completion cannot fault the processing stream.</summary>
-        /// <typeparam name="T">The operation result type.</typeparam>
-        /// <param name="operation">The work executed by the single reader.</param>
-        /// <param name="cancellationToken">The token checked when the operation reaches the reader.</param>
-        /// <returns>The operation's asynchronously completed result.</returns>
-        private Task<T> QueueAsync<T>(Func<Task<T>> operation, CancellationToken cancellationToken)
+        /// <summary>Admits a cold operation under the admission lock. Only the reader invokes its delegate.</summary>
+        /// <typeparam name="T">The operation result.</typeparam>
+        /// <param name="operation">The operation to execute.</param>
+        /// <param name="lifetime">The connection token, or none for native cleanup.</param>
+        /// <param name="caller">The caller's token.</param>
+        /// <returns>The completion of the operation or cancellation before it starts.</returns>
+        private Task<T> EnqueueAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken lifetime, CancellationToken caller)
         {
-            if (Volatile.Read(ref this.disposeRequested) != 0)
-            {
-                return Task.FromException<T>(new ObjectDisposedException(nameof(SessionService)));
-            }
-
             var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var admission = 0;
-            var work = Observable.FromAsync(async () =>
+            var pending = lifetime.Register(() => completion.TrySetCanceled(lifetime));
+
+            this.pendingOperations.OnNext(Observable.FromAsync(async () =>
             {
-                if (Interlocked.CompareExchange(ref admission, 1, 0) != 0)
+                pending.Dispose();
+
+                if (completion.Task.IsCompleted)
                 {
                     return;
                 }
 
                 try
                 {
-                    var admittedOperation = (Volatile.Read(ref this.disposeRequested) == 0 ? operation : null)
-                        ?? throw new ObjectDisposedException(nameof(SessionService));
+                    using var linked = CancellationTokenSource.CreateLinkedTokenSource(lifetime, caller);
 
-                    cancellationToken.ThrowIfCancellationRequested();
-                    completion.TrySetResult(await admittedOperation().ConfigureAwait(false));
+                    if (lifetime.CanBeCanceled && !this.IsCurrent(lifetime))
+                    {
+                        completion.TrySetCanceled(lifetime);
+                        return;
+                    }
+
+                    completion.TrySetResult(await operation(linked.Token).ConfigureAwait(false));
                 }
                 catch (OperationCanceledException exception) when (exception.CancellationToken.IsCancellationRequested)
                 {
-                    completion.TrySetCanceled(exception.CancellationToken);
+                    completion.TrySetCanceled(caller.IsCancellationRequested ? caller : exception.CancellationToken);
                 }
                 catch (Exception exception)
                 {
                     completion.TrySetException(exception);
                 }
-            });
-
-            try
-            {
-                this.operationWriter.OnNext(work);
-            }
-            catch (ObjectDisposedException exception)
-            {
-                if (Interlocked.CompareExchange(ref admission, 2, 0) == 0)
-                {
-                    completion.TrySetException(exception);
-                }
-            }
-
-            if (Volatile.Read(ref this.disposeRequested) != 0 && Interlocked.CompareExchange(ref admission, 2, 0) == 0)
-            {
-                completion.TrySetException(new ObjectDisposedException(nameof(SessionService)));
-            }
+            }));
 
             return completion.Task;
+        }
+
+        /// <summary>Checks the connection that owns an operation, including during opening.</summary>
+        /// <param name="lifetime">The captured lifetime.</param>
+        /// <returns>Whether the operation belongs to the current connection.</returns>
+        private bool IsCurrent(CancellationToken lifetime)
+        {
+            lock (this.admission)
+            {
+                return this.connection?.Token == lifetime;
+            }
+        }
+
+        /// <summary>Maps failures at the session boundary without mistaking closure for caller cancellation.</summary>
+        /// <typeparam name="T">The operation result.</typeparam>
+        /// <param name="work">The queued operation.</param>
+        /// <param name="lifetime">The admitted connection.</param>
+        /// <param name="caller">The caller's token.</param>
+        /// <returns>The result or the classified error.</returns>
+        private async Task<ErrorOr<T>> CompleteAsync<T>(Task<ErrorOr<T>> work, CancellationToken lifetime, CancellationToken caller)
+        {
+            try
+            {
+                return await work.ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                return this.IsCurrent(lifetime) ? this.ToError(exception, caller) : SessionErrors.Closed;
+            }
         }
     }
 }

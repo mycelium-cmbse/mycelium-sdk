@@ -239,13 +239,16 @@ namespace Mycelium.SDK.REST.Tests
                 _ => new InvalidOperationException("Unexpected failure")
             };
 
-            if (failure == "cancelled")
-            {
-                await cancellation.CancelAsync();
-            }
-
             var changes = CreateChanges();
-            this.client.Setup(client => client.PostCommitByProjectAsync(this.projectId, It.IsAny<CommitRequest>(), this.branchId, cancellation.Token)).ThrowsAsync(exception);
+            this.client.Setup(client => client.PostCommitByProjectAsync(this.projectId, It.IsAny<CommitRequest>(), this.branchId, cancellation.Token))
+                .Callback<Guid, CommitRequest, Guid?, CancellationToken>((_, _, _, token) =>
+                {
+                    if (failure == "cancelled")
+                    {
+                        cancellation.Cancel();
+                        Assert.That(token.IsCancellationRequested, Is.True);
+                    }
+                }).ThrowsAsync(exception);
 
             var result = await this.service.CommitAsync(this.projectId, this.branchId, changes, "Edit", cancellation.Token);
 
@@ -283,6 +286,55 @@ namespace Mycelium.SDK.REST.Tests
             }
 
             sessionMock.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public async Task VerifyThatAConfirmedCommitIsReturnedOnceEvenWhenTheConnectionClosesBeforeCompletion()
+        {
+            await this.session.OpenAsync(ServerAddress);
+            var expected = new Commit { Id = Guid.NewGuid() };
+            var changes = CreateChanges();
+            this.client.Setup(client => client.PostCommitByProjectAsync(this.projectId, It.IsAny<CommitRequest>(), this.branchId, It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    await this.session.CloseAsync();
+                    return expected;
+                });
+
+            var result = await this.service.CommitAsync(this.projectId, this.branchId, changes, "Edit");
+
+            Assert.That(result.IsError, Is.False, result.FirstError.Code);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Value, Is.SameAs(expected));
+                Assert.That(this.session.ServerAddress, Is.Null);
+                Assert.That(changes.Count, Is.EqualTo(1));
+            }
+
+            this.client.Verify(client => client.PostCommitByProjectAsync(this.projectId, It.IsAny<CommitRequest>(), this.branchId, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Test]
+        public async Task VerifyThatClosingDuringSubmissionPreservesAnExplicitRejectionWithoutRetrying()
+        {
+            await this.session.OpenAsync(ServerAddress);
+            var rejection = new PsmApiException(HttpStatusCode.Conflict, new SysML2.NET.PSM.DTO.Error { Description = "Branch head changed" });
+            this.client.Setup(client => client.PostCommitByProjectAsync(this.projectId, It.IsAny<CommitRequest>(), this.branchId, It.IsAny<CancellationToken>()))
+                .Callback(this.session.Close).ThrowsAsync(rejection);
+
+            var result = await this.service.CommitAsync(this.projectId, this.branchId, CreateChanges(), "Edit");
+
+            Assert.That(result.IsError, Is.True);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.RejectedCode));
+                Assert.That(result.FirstError.Metadata[SessionErrors.ExceptionKey], Is.SameAs(rejection));
+                Assert.That(this.session.ServerAddress, Is.Null);
+            }
+
+            this.client.Verify(client => client.PostCommitByProjectAsync(this.projectId, It.IsAny<CommitRequest>(), this.branchId, It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Test]

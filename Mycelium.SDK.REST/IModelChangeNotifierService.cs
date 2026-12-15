@@ -19,7 +19,11 @@ namespace Mycelium.SDK.REST
     public interface IModelChangeNotifierService
     {
         /// <summary>Gets notifications published after synchronization and head advancement on the applying continuation thread.</summary>
-        /// <remarks>Subscribers may read the model; hosts marshal UI work and dispose their subscriptions.</remarks>
+        /// <remarks>
+        /// A subscriber exception is logged and delivery continues. Closing the session retires the revision immediately:
+        /// later subscribers skip that notification, but the result remains applied.
+        /// Subscribers may read the model; hosts marshal UI work and dispose their subscriptions.
+        /// </remarks>
         IObservable<ModelChangeNotification> Applied { get; }
 
         /// <summary>Gets the commit represented by the local graph, or null for an unloaded or empty model.</summary>
@@ -33,7 +37,7 @@ namespace Mycelium.SDK.REST
         /// <remarks>
         /// CatchUpRequired leaves the graph untouched for missing or multiple parents; the caller must retain and route the notification to ordered catch-up.
         /// A superseded read returns a Model.Stale conflict; retry against the current revision.
-        /// No deferred queue, pending-change conflict policy or catch-up traversal is implemented here; subscriber failures are reported after application without stopping the queue.
+        /// Deferral and catch-up are not part of this operation.
         /// </remarks>
         Task<ErrorOr<ModelChangeApplication>> ApplyAsync(ModelChangeNotification notification, CancellationToken cancellationToken = default);
     }

@@ -42,6 +42,10 @@ namespace Mycelium.SDK.REST
         /// <summary>
         /// Submits one commit without changing the pending set or applying the result locally.
         /// </summary>
+        /// <remarks>
+        /// Once submitted, the request uses the caller's token so session closure cannot discard a confirmed response.
+        /// A lost response does not prove that the server rejected the write. Check the branch before retrying.
+        /// </remarks>
         /// <param name="projectId">The project to commit to.</param>
         /// <param name="branchId">The branch to commit to.</param>
         /// <param name="changes">The caller-owned changes, which must not be modified during submission.</param>
@@ -69,7 +73,10 @@ namespace Mycelium.SDK.REST
             Commit commit = null;
             var submitted = await this.session.ExecuteAsync(async (context, token) =>
             {
-                commit = await context.Client.PostCommitByProjectAsync(projectId, request, branchId, token);
+                token.ThrowIfCancellationRequested();
+
+                // Retiring the session must not cancel the response to a non-idempotent POST.
+                commit = await context.Client.PostCommitByProjectAsync(projectId, request, branchId, cancellationToken);
             }, cancellationToken);
 
             if (submitted.IsError)

@@ -256,7 +256,8 @@ namespace Mycelium.SDK.REST.Tests
             {
                 Assert.That(beforeOpening.FirstError.Code, Is.EqualTo(SessionErrors.NotOpenCode));
                 Assert.That(succeeded.Value, Is.EqualTo(Result.Success));
-                Assert.That(received, Is.SameAs(this.service));
+                Assert.That(received.Client, Is.SameAs(this.session.Client));
+                Assert.That(received.Assembler, Is.SameAs(this.session.Assembler));
                 Assert.That(failed.FirstError.Code, Is.EqualTo(SessionErrors.FailedCode));
                 Assert.That(failed.FirstError.Metadata[SessionErrors.ExceptionKey], Is.InstanceOf<InvalidOperationException>());
             }
@@ -283,6 +284,296 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(branches.IsError, Is.False);
                 Assert.That(queryParameters.PageAfter, Is.Null, "The query parameters of the caller must not be changed.");
                 this.server.VerifyNoOutstandingExpectation();
+            }
+        }
+
+        [Test]
+        public async Task VerifyThatPageCallbacksCanAwaitBranchApplicationAndDetachedLoading()
+        {
+            this.ExpectProjectPages();
+            await this.service.OpenAsync(ServerAddress);
+            var project = Guid.Parse(FirstProjectId);
+            var branch = Guid.NewGuid();
+            var commit = Guid.NewGuid();
+            var uri = $"{ProjectsUri}/{project}";
+            this.server.Expect(HttpMethod.Get, $"{uri}/branches/{branch}").Respond(JsonMediaType, $$"""{"@type":"Branch","@id":"{{branch}}","head":null}""");
+            this.server.Expect(HttpMethod.Get, $"{uri}/commits/{commit}/changes").Respond(JsonMediaType, "[]");
+            var application = CommitApplication.Stale;
+            (Guid ProjectId, Guid BranchId)? loaded = null;
+            (Guid ProjectId, Guid CommitId)? advanced = null;
+
+            var result = await this.service.ReadAllAsync<Branch>(async (context, _, token) =>
+            {
+                await context.LoadBranchHead(project, branch, token);
+                loaded = context.CurrentBranch;
+                application = await context.ApplyCommit(project, branch, commit, [], token);
+                advanced = context.CurrentCommit;
+                await context.LoadCommit(project, commit, token);
+                return new PagedResult<Branch>();
+            }).WaitAsync(TimeSpan.FromSeconds(10));
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.IsError, Is.False);
+                Assert.That(loaded, Is.EqualTo((project, branch)));
+                Assert.That(application, Is.EqualTo(CommitApplication.Applied));
+                Assert.That(advanced, Is.EqualTo((project, commit)));
+                Assert.That(this.service.CurrentBranch, Is.Null);
+                Assert.That(this.service.CurrentCommit, Is.EqualTo(advanced));
+                this.server.VerifyNoOutstandingExpectation();
+            }
+        }
+
+        [Test]
+        public async Task VerifyThatReopeningPinsThePageClientAndRejectsLateMutationsAndFurtherPages()
+        {
+            this.ExpectProjectPages();
+            await this.service.OpenAsync(ServerAddress);
+            var original = this.service.Client;
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var calls = 0;
+            ISessionContext pinned = null;
+
+            var reading = this.service.ReadAllAsync<Branch>(async (context, _, _) =>
+            {
+                calls++;
+                pinned = context;
+                entered.TrySetResult();
+                await resume.Task;
+                return new PagedResult<Branch> { Next = new Page("another") };
+            });
+
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            this.ExpectProjectPages();
+            var reopened = await this.service.OpenAsync(ServerAddress).WaitAsync(TimeSpan.FromSeconds(10));
+            resume.SetResult();
+            var result = await reading.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.That(pinned, Is.Not.Null);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(reopened.IsError, Is.False);
+                Assert.That(pinned.Client, Is.SameAs(original));
+                Assert.That(this.service.Client, Is.Not.SameAs(original));
+                Assert.That(pinned.CurrentBranch, Is.Null);
+                Assert.That(pinned.CurrentCommit, Is.Null);
+                Assert.That(() => pinned.Assembler, Throws.InvalidOperationException);
+                Assert.That(calls, Is.EqualTo(1));
+                Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.StaleCode));
+            }
+
+            await Assert.ThatAsync(() => pinned.LoadCommit(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None), Throws.InstanceOf<OperationCanceledException>());
+            this.server.VerifyNoOutstandingExpectation();
+        }
+
+        [Test]
+        public async Task VerifyThatProjectReadsDoNotBlockMutationsOrReturnDataFromARetiredConnection()
+        {
+            this.ExpectProjectPages();
+            await this.service.OpenAsync(ServerAddress);
+            var single = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var many = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var count = 0;
+
+            Task<HttpResponseMessage> HoldAsync(Task<HttpResponseMessage> response)
+            {
+                if (Interlocked.Increment(ref count) == 2)
+                {
+                    started.TrySetResult();
+                }
+
+                return response;
+            }
+
+            this.server.Expect(HttpMethod.Get, ProjectsUri).Respond(_ => HoldAsync(many.Task));
+            this.server.Expect(HttpMethod.Get, $"{ProjectsUri}/{FirstProjectId}").Respond(_ => HoldAsync(single.Task));
+            var projects = this.service.GetProjectsAsync();
+            var project = this.service.GetProjectAsync(Guid.Parse(FirstProjectId));
+
+            try
+            {
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                this.ExpectProjectPages();
+                var opened = await this.service.OpenAsync(ServerAddress).WaitAsync(TimeSpan.FromSeconds(10));
+                Assert.That(opened.IsError, Is.False);
+            }
+            finally
+            {
+                many.TrySetResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Projects(FirstProjectId, "Old"), System.Text.Encoding.UTF8, JsonMediaType) });
+                single.TrySetResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Project(FirstProjectId, "Old"), System.Text.Encoding.UTF8, JsonMediaType) });
+            }
+
+            var listResult = await projects;
+            var singleResult = await project;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(listResult.FirstError.Code, Is.AnyOf(SessionErrors.StaleCode, SessionErrors.NotOpenCode));
+                Assert.That(singleResult.FirstError.Code, Is.AnyOf(SessionErrors.StaleCode, SessionErrors.NotOpenCode));
+                this.server.VerifyNoOutstandingExpectation();
+            }
+        }
+
+        [Test]
+        public async Task VerifyThatCloseCancelsAnOpeningAndOnlyPublishesTheReplacement()
+        {
+            var native = new Mock<ISession>(MockBehavior.Strict);
+            var client = new Mock<IPsmApiClient>(MockBehavior.Strict);
+            var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var opening = new TaskCompletionSource<PagedResult<SysML2.NET.PSM.DTO.Project>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            native.SetupGet(session => session.Client).Returns(client.Object);
+            native.Setup(session => session.Open(ServerAddress, It.IsAny<CancellationToken>())).Returns((Uri _, CancellationToken token) =>
+            {
+                entered.SetResult(token);
+                return opening.Task;
+            });
+            native.Setup(session => session.Close());
+            var replacement = new Uri("http://localhost/other");
+            native.Setup(session => session.Open(replacement, It.IsAny<CancellationToken>())).ReturnsAsync(new PagedResult<SysML2.NET.PSM.DTO.Project>());
+            await using var service = new SessionService(native.Object, this.logger.Object);
+            var first = service.OpenAsync(ServerAddress);
+            var retrieval = await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            service.Close();
+            var second = service.OpenAsync(replacement);
+
+            try
+            {
+                using (Assert.EnterMultipleScope())
+                {
+                    Assert.That(retrieval.IsCancellationRequested, Is.True);
+                    Assert.That(service.ServerAddress, Is.Null);
+                    Assert.That(second.IsCompleted, Is.False);
+                    native.Verify(session => session.Close(), Times.Never);
+                }
+            }
+            finally
+            {
+                opening.TrySetResult(new PagedResult<SysML2.NET.PSM.DTO.Project>());
+            }
+
+            var retired = await first;
+            var reopened = await second;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(retired.FirstError.Code, Is.EqualTo(SessionErrors.ClosedCode));
+                Assert.That(reopened.IsError, Is.False);
+                Assert.That(service.ServerAddress, Is.EqualTo(replacement));
+                native.Verify(session => session.Close(), Times.Once);
+            }
+        }
+
+        [Test]
+        public async Task VerifyThatCancelledClosureDoesNotRetireTheConnection()
+        {
+            this.ExpectProjectPages();
+            await this.service.OpenAsync(ServerAddress);
+            var result = await this.service.CloseAsync(new CancellationToken(true));
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.CancelledCode));
+                Assert.That(this.service.ServerAddress, Is.EqualTo(ServerAddress));
+            }
+        }
+
+        [Test]
+        public async Task VerifyThatCloseCancelsActiveModelRetrievalAndSkipsTheWaitingLoad()
+        {
+            var project = Guid.Parse(FirstProjectId);
+            var branch = Guid.NewGuid();
+            var commit = Guid.NewGuid();
+            var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var delivered = false;
+            using var caller = new CancellationTokenSource();
+            var native = new Mock<ISession>(MockBehavior.Strict);
+            native.SetupGet(session => session.Client).Returns(new Mock<IPsmApiClient>(MockBehavior.Strict).Object);
+            native.SetupGet(session => session.CurrentBranch).Returns((project, branch));
+            native.Setup(session => session.Open(ServerAddress, It.IsAny<CancellationToken>())).ReturnsAsync(new PagedResult<SysML2.NET.PSM.DTO.Project>());
+            native.Setup(session => session.Close());
+            native.Setup(session => session.ApplyCommit(project, branch, commit, It.IsAny<IReadOnlyList<Guid>>(), It.IsAny<CancellationToken>()))
+                .Returns(async (Guid _, Guid _, Guid _, IReadOnlyList<Guid> _, CancellationToken token) =>
+                {
+                    entered.SetResult(token);
+                    await resume.Task;
+                    token.ThrowIfCancellationRequested();
+                    return CommitApplication.Applied;
+                });
+
+            await using var service = new SessionService(native.Object, this.logger.Object);
+            await service.OpenAsync(ServerAddress);
+            var active = service.ApplyBranchCommitAsync(project, branch, commit, [], () => delivered = true, caller.Token);
+            var linked = await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var waiting = service.ExecuteAsync((context, token) => context.LoadCommit(project, commit, token));
+            service.Close();
+            var closing = service.CloseAsync();
+
+            try
+            {
+                var skipped = await waiting.WaitAsync(TimeSpan.FromSeconds(10));
+
+                using (Assert.EnterMultipleScope())
+                {
+                    Assert.That(caller.IsCancellationRequested, Is.False);
+                    Assert.That(linked.IsCancellationRequested, Is.True);
+                    Assert.That(skipped.FirstError.Code, Is.EqualTo(SessionErrors.ClosedCode));
+                    Assert.That(closing.IsCompleted, Is.False);
+                    Assert.That(service.ServerAddress, Is.Null);
+                    native.Verify(session => session.Close(), Times.Never);
+                }
+            }
+            finally
+            {
+                resume.TrySetResult();
+            }
+
+            var result = await active;
+            var closed = await closing;
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.ClosedCode));
+                Assert.That(closed.IsError, Is.False);
+                native.Verify(session => session.Close(), Times.Once);
+                Assert.That(delivered, Is.False);
+                native.Verify(session => session.LoadCommit(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+            }
+        }
+
+        [Test]
+        public async Task VerifyThatBranchApplicationRequiresParentsAndACompletionCallback()
+        {
+            var project = Guid.Parse(FirstProjectId);
+            var branch = Guid.NewGuid();
+            var commit = Guid.NewGuid();
+            await Assert.ThatAsync(() => this.service.ApplyBranchCommitAsync(project, branch, commit, null, () => { }, CancellationToken.None), Throws.ArgumentNullException);
+            await Assert.ThatAsync(() => this.service.ApplyBranchCommitAsync(project, branch, commit, [], null, CancellationToken.None), Throws.ArgumentNullException);
+        }
+
+        [Test]
+        public async Task VerifyThatNativeCloseFailureDoesNotRepublishTheConnection()
+        {
+            var native = new Mock<ISession>(MockBehavior.Strict);
+            native.SetupGet(session => session.Client).Returns(new Mock<IPsmApiClient>(MockBehavior.Strict).Object);
+            native.Setup(session => session.Open(ServerAddress, It.IsAny<CancellationToken>())).ReturnsAsync(new PagedResult<SysML2.NET.PSM.DTO.Project>());
+            var failure = new InvalidOperationException("Close failed");
+            native.Setup(session => session.Close()).Throws(failure);
+            await using var service = new SessionService(native.Object, this.logger.Object);
+            var opened = await service.OpenAsync(ServerAddress);
+            Assert.That(opened.IsError, Is.False);
+
+            var closed = await service.CloseAsync();
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(closed.FirstError.Code, Is.EqualTo(SessionErrors.FailedCode));
+                Assert.That(closed.FirstError.Metadata[SessionErrors.ExceptionKey], Is.SameAs(failure));
+                Assert.That(service.ServerAddress, Is.Null);
+                native.Verify(session => session.Close(), Times.Once);
             }
         }
 
