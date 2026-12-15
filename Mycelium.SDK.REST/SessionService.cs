@@ -128,7 +128,7 @@ namespace Mycelium.SDK.REST
                 this.logger.LogInformation("Opened a connection to {Server}, which holds {ProjectCount} projects", server, projects.Count);
             }
 
-            return ErrorOrFactory.From(projects);
+            return projects.ToErrorOr();
         }
 
         /// <summary>Runs a callback outside the reader on a connection-bound context. Its model operations enter the queue.</summary>
