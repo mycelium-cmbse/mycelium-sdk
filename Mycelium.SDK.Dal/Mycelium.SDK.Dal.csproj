@@ -3,7 +3,7 @@
     <PropertyGroup>
         <TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>
         <LangVersion>14.0</LangVersion>
-        <Version>0.6.0</Version>
+        <Version>0.7.0</Version>
         <Description>The data access layer of the Mycelium SDK: the generated PostgreSQL schema scripts.</Description>
         <PackageId>Mycelium.SDK.Dal</PackageId>
         <Company>Starion Group S.A.</Company>
@@ -13,7 +13,9 @@
         <RepositoryType>Git</RepositoryType>
         <Authors>Sam Gerene, Antoine Théate, Régis André, Tanase-Marius Manafu, Omrane Haj Mohamed</Authors>
         <RequireLicenseAcceptance>true</RequireLicenseAcceptance>
-        <PackageReleaseNotes>PostgreSQL schema scripts unchanged from 0.5.0; no functional changes.</PackageReleaseNotes>
+        <PackageReleaseNotes>
+            [Update] Aligned with Mycelium.SDK 0.7.0 - no functional change
+        </PackageReleaseNotes>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <GenerateSBOM>true</GenerateSBOM>
         <Nullable>disable</Nullable>
