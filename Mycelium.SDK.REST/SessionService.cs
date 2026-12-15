@@ -13,9 +13,9 @@ namespace Mycelium.SDK.REST
     using System.Collections.Generic;
     using System.Net;
     using System.Net.Http;
+    using System.Reactive.Concurrency;
     using System.Reactive.Linq;
     using System.Reactive.Subjects;
-    using System.Reactive.Concurrency;
     using System.Text.Json;
     using System.Threading;
     using System.Threading.Tasks;
@@ -94,8 +94,6 @@ namespace Mycelium.SDK.REST
             var address = serverAddress;
 
             this.PublishRevision(null);
-            this.appliedCommits.Clear();
-            this.nativeModelStale = false;
 
             var server = Describe(address);
 
@@ -229,8 +227,6 @@ namespace Mycelium.SDK.REST
         {
             var server = this.ServerAddress is { } address ? Describe(address) : null;
             this.PublishRevision(null);
-            this.appliedCommits.Clear();
-            this.nativeModelStale = false;
             this.session.Close();
 
             if (server != null && this.logger.IsEnabled(LogLevel.Information))

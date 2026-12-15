@@ -280,7 +280,7 @@ Mycelium.SDK.REST (netstandard2.1; net10.0)
   ├── AutoGenRestClient/             - generated Functional Data Service client (Mycelium.SDK.REST)
   ├── FunctionalDataServiceClient.cs - hand-coded request plumbing of the client
   ├── SessionService.cs              - ErrorOr session over the SysML2.NET REST client
-  ├── SessionService.Model.cs        - authoritative branch/head and ordered model synchronization
+  ├── SessionService.Model.cs        - queued native model operations and immutable revision publication
   ├── SessionService.Queue.cs        - single-reader operation ordering and lifetime
   ├── SessionService.Requests.cs     - queued connection and REST entry points
   ├── CommitService.cs               - ErrorOr submission of one change set as a commit

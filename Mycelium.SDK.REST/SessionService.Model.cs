@@ -17,9 +17,7 @@ namespace Mycelium.SDK.REST
 
     using ErrorOr;
 
-    using SysML2.NET.Core.DTO.Root.Elements;
     using SysML2.NET.Dal;
-    using SysML2.NET.PSM.DTO;
 
     using SySML2.NET.REST;
 
@@ -27,14 +25,8 @@ namespace Mycelium.SDK.REST
 
     public sealed partial class SessionService
     {
-        /// <summary>The commit identities already represented in the current loaded model.</summary>
-        private readonly HashSet<Guid> appliedCommits = [];
-
         /// <summary>The immutable completed metadata published by the single queue reader.</summary>
         private ModelRevision model;
-
-        /// <summary>Tracks whether SDK delta application has invalidated the native session load cache.</summary>
-        private bool nativeModelStale;
 
         /// <summary>Publishes only metadata, never DTO payloads, to subscriber-owned subscriptions.</summary>
         private event Action<ModelChangeNotification> modelChangeApplied;
@@ -52,8 +44,7 @@ namespace Mycelium.SDK.REST
         public (Guid ProjectId, Guid BranchId)? CurrentBranch => this.ActiveBranch is { } branch ? (branch.ProjectId, branch.BranchId) : null;
 
         /// <summary>Gets the project and commit of the last completed model revision.</summary>
-        /// <remarks>The native connection's initial-load cache is not used as revision authority after delta application.</remarks>
-        public (Guid ProjectId, Guid CommitId)? CurrentCommit => this.QueryModel() is { ProjectId: { } projectId, Head: { } head } ? (projectId, head) : null;
+        public (Guid ProjectId, Guid CommitId)? CurrentCommit => this.QueryModel()?.Commit;
 
         /// <summary>Gets the last completed model head without waiting for the processing loop.</summary>
         public Guid? LocalHead => this.CurrentCommit?.CommitId;
@@ -68,16 +59,13 @@ namespace Mycelium.SDK.REST
         /// <param name="cancellationToken">The retrieval cancellation token.</param>
         /// <returns>The completion of loading, which ExecuteAsync maps to the existing session error surface.</returns>
         /// <exception cref="ArgumentException">A project or branch identity is empty.</exception>
-        /// <exception cref="InvalidOperationException">The connection is closed or changes while loading.</exception>
+        /// <exception cref="InvalidOperationException">The session is closed, a page repeats or assembly fails and invalidates the revision.</exception>
+        /// <exception cref="OperationCanceledException">Loading is cancelled.</exception>
         public Task LoadBranchHead(Guid projectId, Guid branchId, CancellationToken cancellationToken)
         {
             ValidateIdentity(projectId, nameof(projectId));
             ValidateIdentity(branchId, nameof(branchId));
-            return this.QueueAsync(async () =>
-            {
-                await this.LoadNativeModelAsync(() => this.session.LoadBranchHead(projectId, branchId, cancellationToken), cancellationToken).ConfigureAwait(false);
-                return Result.Success;
-            }, cancellationToken);
+            return this.QueueLoadAsync(() => this.session.LoadBranchHead(projectId, branchId, cancellationToken), cancellationToken);
         }
 
         /// <summary>Queues detached loading and clears the branch target on successful completion.</summary>
@@ -86,16 +74,31 @@ namespace Mycelium.SDK.REST
         /// <param name="cancellationToken">The retrieval cancellation token.</param>
         /// <returns>The completion of loading the commit.</returns>
         /// <exception cref="ArgumentException">A project or commit identity is empty.</exception>
-        /// <exception cref="InvalidOperationException">The connection is closed or changes while loading.</exception>
+        /// <exception cref="InvalidOperationException">The session is closed, a page repeats or assembly fails and invalidates the revision.</exception>
+        /// <exception cref="OperationCanceledException">Loading is cancelled.</exception>
         public Task LoadCommit(Guid projectId, Guid commitId, CancellationToken cancellationToken)
         {
             ValidateIdentity(projectId, nameof(projectId));
             ValidateIdentity(commitId, nameof(commitId));
-            return this.QueueAsync(async () =>
-            {
-                await this.LoadNativeModelAsync(() => this.session.LoadCommit(projectId, commitId, cancellationToken), cancellationToken).ConfigureAwait(false);
-                return Result.Success;
-            }, cancellationToken);
+            return this.QueueLoadAsync(() => this.session.LoadCommit(projectId, commitId, cancellationToken), cancellationToken);
+        }
+
+        /// <summary>Queues a native commit application and publishes its revision without synthesizing a transport notification.</summary>
+        /// <param name="projectId">The loaded project identifier.</param>
+        /// <param name="branchId">The branch the commit belongs to.</param>
+        /// <param name="commitId">The commit to apply.</param>
+        /// <param name="parents">The parent identifiers, empty for an initial commit.</param>
+        /// <param name="cancellationToken">The admission and retrieval cancellation token.</param>
+        /// <returns>The native application result, including stale reads.</returns>
+        /// <exception cref="ArgumentNullException">The parent collection is null.</exception>
+        /// <exception cref="ArgumentException">An identifier is empty or the changes have invalid identities.</exception>
+        /// <exception cref="InvalidOperationException">The session is closed, the project is not loaded, a cursor repeats or assembly fails and invalidates the revision.</exception>
+        /// <exception cref="NotSupportedException">A change cannot be assembled as an element.</exception>
+        /// <exception cref="OperationCanceledException">Application is cancelled.</exception>
+        public Task<CommitApplication> ApplyCommit(Guid projectId, Guid branchId, Guid commitId, IReadOnlyList<Guid> parents, CancellationToken cancellationToken)
+        {
+            var parentIds = (parents ?? throw new ArgumentNullException(nameof(parents))).ToArray();
+            return this.QueueAsync(() => this.ApplyNativeAsync(projectId, branchId, commitId, parentIds, cancellationToken), cancellationToken);
         }
 
         /// <summary>Applies an in-order commit once through the existing changes route and shared assembler.</summary>
@@ -115,170 +118,124 @@ namespace Mycelium.SDK.REST
         /// <returns>The application disposition or error.</returns>
         private async Task<ErrorOr<ModelChangeApplication>> ApplyCoreAsync(ModelChangeNotification change, CancellationToken cancellationToken)
         {
-            var current = this.QueryModel();
-
             if (!this.IsOpen)
             {
                 return SessionErrors.NotOpen;
             }
 
-            if (current.Branch == null || current.ProjectId != change.ProjectId || current.Branch.BranchId != change.BranchId)
+            if (this.session.CurrentBranch != (change.ProjectId, change.BranchId))
             {
                 return Error.Conflict("Model.Scope", "The notification does not target the loaded session branch.");
             }
 
-            if (this.appliedCommits.Contains(change.CommitId))
-            {
-                return ModelChangeApplication.AlreadyApplied;
-            }
-
-            if (current.Head is { } head ? change.Parents.Count != 1 || change.Parents[0] != head : change.Parents.Count != 0)
-            {
-                return ModelChangeApplication.CatchUpRequired;
-            }
-
-            var read = await this.ReadPagesAsync((parameters, token) => current.Client.GetChangesByProjectCommitAsync(change.ProjectId, change.CommitId, parameters, token), null, cancellationToken).ConfigureAwait(false);
-
-            if (read.IsError)
-            {
-                return read.Errors;
-            }
+            CommitApplication result;
 
             try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var applied = this.SynchronizeChange(read.Value);
-
-                if (applied.IsError)
-                {
-                    return applied.Errors;
-                }
-
-                this.PublishRevision(new ModelRevision(current.Client, current.ServerAddress, current.ProjectId, current.Branch, change.CommitId));
-                this.appliedCommits.Add(change.CommitId);
-                this.modelChangeApplied?.Invoke(change);
-                return ModelChangeApplication.Applied;
+                result = await this.ApplyNativeAsync(change.ProjectId, change.BranchId, change.CommitId, change.Parents, cancellationToken).ConfigureAwait(false);
             }
-            finally
-            {
-                if (read.Value is List<DataVersion> ownedVersions)
-                {
-                    ownedVersions.Clear();
-                }
-            }
-        }
-
-        /// <summary>Qualifies observer delivery against disposal without waiting for model processing.</summary>
-        /// <param name="notification">The metadata of the already applied commit.</param>
-        /// <returns>Whether the subscriber can still read the model represented by the notification.</returns>
-        private bool IsAppliedModelCurrent(ModelChangeNotification notification)
-        {
-            var current = this.QueryModel();
-            return Volatile.Read(ref this.disposeRequested) == 0 && current?.Head == notification.CommitId
-                && current.ProjectId == notification.ProjectId && current.Branch?.BranchId == notification.BranchId;
-        }
-
-        /// <summary>Applies the REST delta through the assembler's native PIM overload.</summary>
-        /// <param name="versions">The transient change records.</param>
-        /// <returns>Success or a classified validation or assembler failure.</returns>
-        private ErrorOr<Success> SynchronizeChange(IReadOnlyList<DataVersion> versions)
-        {
-            try
-            {
-                this.Assembler.Synchronize(versions.Select(version => version?.ToPim()));
-                this.nativeModelStale = true;
-                return Result.Success;
-            }
-            catch (Exception exception) when (exception is ArgumentException { ParamName: "versions" } or NotSupportedException)
+            catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
             {
                 return Error.Validation("Model.InvalidDelta", exception.Message);
             }
-            catch (Exception exception)
+
+            switch (result)
             {
-                this.InvalidateModel();
-                return SessionErrors.Failed(exception);
+                case CommitApplication.Applied:
+                    this.modelChangeApplied?.Invoke(change);
+                    return ModelChangeApplication.Applied;
+                case CommitApplication.AlreadyApplied:
+                    return ModelChangeApplication.AlreadyApplied;
+                case CommitApplication.CatchUpRequired:
+                    return ModelChangeApplication.CatchUpRequired;
+                case CommitApplication.Stale:
+                    return Error.Conflict("Model.Stale", "The loaded revision changed during retrieval. Retry against the current head.");
+                default:
+                    throw new InvalidOperationException($"Unexpected commit application result: {result}.");
             }
         }
 
-        /// <summary>Uses the native loader and publishes its completed branch and commit as one SDK snapshot.</summary>
-        /// <param name="load">The native model load.</param>
-        /// <param name="cancellationToken">The token that cancels any required cache refresh.</param>
-        /// <returns>The completion of loading and publication.</returns>
-        private async Task LoadNativeModelAsync(Func<Task> load, CancellationToken cancellationToken)
+        /// <summary>Applies a commit on the queue reader and mirrors the native revision even after interrupted assembly.</summary>
+        /// <param name="projectId">The project identifier.</param>
+        /// <param name="branchId">The branch identifier.</param>
+        /// <param name="commitId">The commit identifier.</param>
+        /// <param name="parents">The commit parents.</param>
+        /// <param name="cancellationToken">The retrieval cancellation token.</param>
+        /// <returns>The native disposition.</returns>
+        private async Task<CommitApplication> ApplyNativeAsync(Guid projectId, Guid branchId, Guid commitId, IReadOnlyList<Guid> parents, CancellationToken cancellationToken)
         {
-            if (!this.IsOpen)
-            {
-                throw new InvalidOperationException("No session connection is open.");
-            }
-
             try
             {
-                var previous = this.session.CurrentCommit;
-                await load().ConfigureAwait(false);
-
-                // The native loader skips an immutable commit it believes is still assembled.
-                if (this.nativeModelStale && this.session.CurrentCommit is { } cachedCommit && cachedCommit == previous)
-                {
-                    await this.RefreshCachedCommitAsync(cachedCommit.ProjectId, cachedCommit.CommitId, cancellationToken).ConfigureAwait(false);
-                }
+                return await this.session.ApplyCommit(projectId, branchId, commitId, parents, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is not (OperationCanceledException or System.Net.Http.HttpRequestException
-                or SysML2.NET.REST.Exceptions.PsmApiException or System.Text.Json.JsonException)
-                && exception is not InvalidOperationException { Message: "The server linked a page that it already returned." })
+            finally
             {
-                this.InvalidateModel();
-                throw;
+                this.PublishNativeRevision();
+            }
+        }
+
+        /// <summary>Queues a native load and mirrors any revision invalidation before completing the operation.</summary>
+        /// <param name="load">The branch or commit load.</param>
+        /// <param name="cancellationToken">The admission cancellation token.</param>
+        /// <returns>The completion of the queued load.</returns>
+        private Task<Success> QueueLoadAsync(Func<Task> load, CancellationToken cancellationToken)
+        {
+            return this.QueueAsync(async () =>
+            {
+                if (!this.IsOpen)
+                {
+                    throw new InvalidOperationException("No session connection is open.");
+                }
+
+                try
+                {
+                    await load().ConfigureAwait(false);
+                    return Result.Success;
+                }
+                finally
+                {
+                    this.PublishNativeRevision();
+                }
+            }, cancellationToken);
+        }
+
+        /// <summary>Publishes the native branch and commit together, preserving the target while its head advances.</summary>
+        private void PublishNativeRevision()
+        {
+            if (this.session.Client is not { } client)
+            {
+                this.PublishRevision(null);
+                return;
             }
 
             var scope = this.session.CurrentBranch;
-            var commit = this.session.CurrentCommit;
-            var branch = scope is { } loaded ? new SessionBranch(loaded.ProjectId, loaded.BranchId) : null;
-            this.PublishLoadedModel(this.Client, scope?.ProjectId ?? commit?.ProjectId, branch, commit?.CommitId);
-            this.nativeModelStale = false;
-        }
+            var branch = this.ActiveBranch;
 
-        /// <summary>Restores the native cached commit after an SDK delta changed its graph.</summary>
-        /// <param name="projectId">The project identity.</param>
-        /// <param name="commitId">The cached commit identity.</param>
-        /// <param name="cancellationToken">The retrieval cancellation token.</param>
-        /// <returns>The completion of the cache refresh.</returns>
-        private async Task RefreshCachedCommitAsync(Guid projectId, Guid commitId, CancellationToken cancellationToken)
-        {
-            var elements = await PageReader.ReadAllAsync((parameters, token) => this.Client.GetElementsByProjectCommitAsync(projectId, commitId,
-                queryParameters: parameters, cancellationToken: token), cancellationToken: cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            var kept = elements.Select(element => element.Id).ToHashSet();
-            this.Assembler.Synchronize(elements, this.Assembler.Cache.Keys.Where(id => !kept.Contains(id)).ToArray());
-        }
-
-        /// <summary>Publishes the loaded model and resets notification deduplication to its head.</summary>
-        /// <param name="client">The current native client.</param>
-        /// <param name="projectId">The loaded project, if available.</param>
-        /// <param name="branch">The loaded branch, if any.</param>
-        /// <param name="head">The loaded commit, if any.</param>
-        private void PublishLoadedModel(IPsmApiClient client, Guid? projectId, SessionBranch branch, Guid? head)
-        {
-            this.PublishRevision(new ModelRevision(client, this.ServerAddress, projectId, branch, head));
-            this.appliedCommits.Clear();
-
-            if (head is { } loadedHead)
+            if (scope is not { } loaded)
             {
-                this.appliedCommits.Add(loadedHead);
+                branch = null;
             }
+            else if (branch?.ProjectId != loaded.ProjectId || branch.BranchId != loaded.BranchId)
+            {
+                branch = new SessionBranch(loaded.ProjectId, loaded.BranchId);
+            }
+
+            this.PublishRevision(new ModelRevision(client, this.ServerAddress, branch, this.session.CurrentCommit));
+        }
+
+        /// <summary>Allows delivery only while the applied revision is still current.</summary>
+        /// <param name="notification">The notification to deliver.</param>
+        /// <returns>Whether the subscriber may observe this revision.</returns>
+        private bool IsAppliedModelCurrent(ModelChangeNotification notification)
+        {
+            var current = this.QueryModel();
+            return Volatile.Read(ref this.disposeRequested) == 0 && current?.Commit == (notification.ProjectId, notification.CommitId)
+                && current.Branch?.BranchId == notification.BranchId;
         }
 
         /// <summary>Atomically publishes the reader's last complete revision.</summary>
         /// <param name="revision">The completed revision, or null after closure.</param>
         private void PublishRevision(ModelRevision revision) => Volatile.Write(ref this.model, revision);
-
-        /// <summary>Invalidates model metadata after partial assembly while retaining the connection.</summary>
-        private void InvalidateModel()
-        {
-            this.nativeModelStale = true;
-            var current = this.QueryModel();
-            this.PublishRevision(current == null ? null : new ModelRevision(current.Client, current.ServerAddress));
-            this.appliedCommits.Clear();
-        }
 
         /// <summary>Reads the last immutable revision without blocking the processing loop.</summary>
         /// <returns>The last published revision, or null while disconnected.</returns>
@@ -305,30 +262,24 @@ namespace Mycelium.SDK.REST
             /// <summary>Gets the completed connection address.</summary>
             public Uri ServerAddress { get; }
 
-            /// <summary>Gets the project identity.</summary>
-            public Guid? ProjectId { get; }
-
             /// <summary>Gets the branch target, or null for detached loading.</summary>
             public SessionBranch Branch { get; }
 
             /// <summary>Gets the commit represented by the graph, or null for an empty branch.</summary>
-            public Guid? Head { get; }
+            public (Guid ProjectId, Guid CommitId)? Commit { get; }
 
             /// <summary>Creates a coherent revision snapshot without model payloads.</summary>
             /// <param name="client">The native connection.</param>
             /// <param name="serverAddress">The connection address.</param>
-            /// <param name="projectId">The project identity, or null before loading.</param>
             /// <param name="branch">The stable branch target.</param>
-            /// <param name="head">The model commit.</param>
-            public ModelRevision(IPsmApiClient client, Uri serverAddress, Guid? projectId = null, SessionBranch branch = null, Guid? head = null)
+            /// <param name="commit">The native project and commit.</param>
+            public ModelRevision(IPsmApiClient client, Uri serverAddress, SessionBranch branch = null, (Guid ProjectId, Guid CommitId)? commit = null)
             {
                 this.Client = client;
                 this.ServerAddress = serverAddress;
-                this.ProjectId = projectId;
                 this.Branch = branch;
-                this.Head = head;
+                this.Commit = commit;
             }
         }
-
     }
 }

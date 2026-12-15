@@ -12,9 +12,11 @@ namespace Mycelium.SDK.REST.Tests
     using System;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Net;
     using System.Net.Http;
     using System.Reactive.Linq;
     using System.Runtime.CompilerServices;
+    using System.Text;
     using System.Threading;
     using System.Threading.Tasks;
 
@@ -24,14 +26,16 @@ namespace Mycelium.SDK.REST.Tests
 
     using Moq;
 
+    using RichardSzalay.MockHttp;
+
     using SysML2.NET.Core.DTO.Root.Elements;
     using SysML2.NET.Dal;
-    using SysML2.NET.PSM;
-    using SysML2.NET.PSM.DTO;
+    using SysML2.NET.Serializer.Json;
 
     using SySML2.NET.REST;
 
-    using Package = SysML2.NET.Core.DTO.Kernel.Packages.Package;
+    using DataVersion = SysML2.NET.PIM.DTO.DataVersion;
+    using Error = ErrorOr.Error;
     using PocoPackage = SysML2.NET.Core.POCO.Kernel.Packages.Package;
 
     [TestFixture]
@@ -41,18 +45,17 @@ namespace Mycelium.SDK.REST.Tests
 
         private static readonly int[] ParentCounts = [0, 1, 2];
 
-        private static readonly string[] InvalidDeltas = ["identity", "mismatch", "unsupported", "duplicate", "null"];
+        private static readonly string[] InvalidDeltas = ["identity", "mismatch", "unsupported", "duplicate", "empty"];
 
-        private Mock<ISession> native;
-        private Mock<IPsmApiClient> client;
+        private MockHttpMessageHandler server;
+        private Session native;
         private Assembler assembler;
         private SessionService service;
         private Guid projectId;
         private Guid branchId;
         private Guid head;
-        private IPsmApiClient connectedClient;
-        private (Guid ProjectId, Guid BranchId)? nativeBranch;
-        private (Guid ProjectId, Guid CommitId)? nativeCommit;
+
+        private string ProjectUri => $"{ServerAddress}/projects/{this.projectId}";
 
         [SetUp]
         public async Task SetUp()
@@ -60,46 +63,28 @@ namespace Mycelium.SDK.REST.Tests
             this.projectId = Guid.NewGuid();
             this.branchId = Guid.NewGuid();
             this.head = Guid.NewGuid();
-            this.client = new Mock<IPsmApiClient>(MockBehavior.Strict);
-            this.native = new Mock<ISession>(MockBehavior.Strict);
             this.assembler = new Assembler();
-            this.connectedClient = this.client.Object;
-            this.native.SetupGet(x => x.Client).Returns(() => this.connectedClient);
-            this.native.SetupGet(x => x.Assembler).Returns(this.assembler);
-            this.nativeBranch = null;
-            this.nativeCommit = null;
-            this.native.SetupGet(x => x.CurrentBranch).Returns(() => this.nativeBranch);
-            this.native.SetupGet(x => x.CurrentCommit).Returns(() => this.nativeCommit);
-            this.native.Setup(x => x.LoadBranchHead(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-                .Returns(async (Guid project, Guid branch, CancellationToken token) =>
-                {
-                    var target = await this.client.Object.GetBranchesByProjectAndIdAsync(project, branch, token);
-                    await this.LoadNativeFixtureAsync(project, target.Head, token);
-                    this.nativeBranch = (project, branch);
-                });
-            this.native.Setup(x => x.LoadCommit(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-                .Returns(async (Guid project, Guid commit, CancellationToken token) =>
-                {
-                    await this.LoadNativeFixtureAsync(project, commit, token);
-                    this.nativeBranch = null;
-                });
-            this.native.Setup(x => x.Open(ServerAddress, It.IsAny<CancellationToken>()))
-                .Callback(() => this.connectedClient = this.client.Object).ReturnsAsync(new PagedResult<Project>());
-            this.native.Setup(x => x.Close()).Callback(() =>
-            {
-                this.connectedClient = null;
-                this.nativeBranch = null;
-                this.nativeCommit = null;
-                this.assembler.Synchronize([], this.assembler.Cache.Keys.ToArray());
-            });
-            this.service = new SessionService(this.native.Object, NullLogger<SessionService>.Instance);
-            await this.service.OpenAsync(ServerAddress);
+            this.server = new MockHttpMessageHandler();
+            this.server.When(HttpMethod.Get, $"{ServerAddress}/projects").Respond("application/json", "[]");
+            await this.OpenAsync(this.assembler);
         }
 
         [TearDown]
         public async Task TearDown()
         {
             await this.service.DisposeAsync();
+            this.server.VerifyNoOutstandingExpectation();
+            this.server.Dispose();
+        }
+
+        private async Task OpenAsync(IAssembler target)
+        {
+            var factory = new Mock<IHttpClientFactory>(MockBehavior.Strict);
+            factory.Setup(x => x.CreateClient(nameof(Session))).Returns(() => this.server.ToHttpClient());
+            this.native = new Session(factory.Object, new DeSerializer(), new Serializer(), target);
+            this.service = new SessionService(this.native, NullLogger<SessionService>.Instance);
+            var opened = await this.service.OpenAsync(ServerAddress);
+            Assert.That(opened.IsError, Is.False);
         }
 
         [Test]
@@ -113,7 +98,7 @@ namespace Mycelium.SDK.REST.Tests
             Assert.That(branch, Is.Not.Null);
             var first = this.Change();
             var second = this.Change(first.CommitId);
-            this.Delta(first, [Version(Element(id, "After")), new DataVersion { Identity = new DataIdentity { Id = deletedId } }]);
+            this.Delta(first, [Version(id, Element(id, "After")), Version(deletedId, "null")]);
             this.Delta(second, []);
             var observed = new List<Guid>();
 
@@ -122,6 +107,8 @@ namespace Mycelium.SDK.REST.Tests
                 using (Assert.EnterMultipleScope())
                 {
                     Assert.That(this.service.LocalHead, Is.EqualTo(change.CommitId));
+                    Assert.That(this.native.CurrentCommit, Is.EqualTo(this.service.CurrentCommit));
+                    Assert.That(this.native.CurrentBranch, Is.EqualTo(this.service.CurrentBranch));
                     Assert.That(this.service.CurrentCommit, Is.EqualTo((this.projectId, change.CommitId)));
                     Assert.That(this.assembler.Cache[id].Value, Is.SameAs(original));
                     Assert.That(((PocoPackage)original).DeclaredName, Is.EqualTo("After"));
@@ -154,9 +141,8 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(this.service.ActiveBranch, Is.SameAs(branch), "Advancing a head must not replace the workspace target.");
                 Assert.That(branch.ProjectId, Is.EqualTo(this.projectId));
                 Assert.That(branch.BranchId, Is.EqualTo(this.branchId));
+                Assert.That(this.server.GetMatchCount(this.server.Fallback), Is.Zero);
             }
-
-            this.client.Verify(x => x.GetChangesByProjectCommitAsync(this.projectId, first.CommitId, It.IsAny<QueryParameters>(), It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [TestCaseSource(nameof(ParentCounts))]
@@ -176,23 +162,31 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(result.Value, Is.EqualTo(ModelChangeApplication.CatchUpRequired));
                 Assert.That(this.service.LocalHead, Is.EqualTo(this.head));
                 Assert.That(emissions, Is.Zero);
+                Assert.That(this.server.GetMatchCount(this.server.Fallback), Is.Zero);
             }
-
-            this.client.Verify(x => x.GetChangesByProjectCommitAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<QueryParameters>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Test]
         public async Task VerifyThatAnEmptyBranchAcceptsItsInitialCommitAndDetachedLoadingClearsTheTarget()
         {
             await this.LoadBranchAsync(null);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(this.service.CurrentBranch, Is.EqualTo((this.projectId, this.branchId)));
+                Assert.That(this.service.LocalHead, Is.Null);
+            }
+
             var change = new ModelChangeNotification(this.projectId, this.branchId, Guid.NewGuid(), []);
             this.Delta(change, []);
             var result = await this.service.ApplyAsync(change);
             Assert.That(result.IsError, Is.False);
             var id = Guid.NewGuid();
+            this.server.Expect(HttpMethod.Get, $"{this.ProjectUri}/commits/{this.head}/diff")
+                .WithQueryString("baseCommitId", change.CommitId.ToString()).Respond(HttpStatusCode.NotImplemented);
             this.Elements(this.head, [Element(id, "Historical")]);
 
-            await this.service.ExecuteAsync((context, token) => context.LoadCommit(this.projectId, this.head, token));
+            await this.service.LoadCommit(this.projectId, this.head, CancellationToken.None);
             var detached = await this.service.ApplyAsync(this.Change());
 
             using (Assert.EnterMultipleScope())
@@ -214,28 +208,35 @@ namespace Mycelium.SDK.REST.Tests
 
             var result = await this.service.ApplyAsync(change);
 
-            Assert.That(result.FirstError.Code, Is.EqualTo("Model.Scope"));
-            this.client.Verify(x => x.GetChangesByProjectCommitAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<QueryParameters>(), It.IsAny<CancellationToken>()), Times.Never);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.FirstError.Code, Is.EqualTo("Model.Scope"));
+                Assert.That(this.server.GetMatchCount(this.server.Fallback), Is.Zero);
+                Assert.That(this.service.CurrentCommit, Is.EqualTo(this.native.CurrentCommit));
+            }
         }
 
         [Test]
-        public async Task VerifyThatReopeningThePreviouslyLoadedCommitDoesNotUseTheStaleNativeLoadCache()
+        public async Task VerifyThatReloadingTheOriginalHeadUsesTheNativeDiffFromTheAppliedCommit()
         {
             var id = Guid.NewGuid();
             await this.LoadBranchAsync(this.head, [Element(id, "Initial")]);
             var change = this.Change();
-            this.Delta(change, [Version(Element(id, "Changed"))]);
-            await this.service.ApplyAsync(change);
+            this.Delta(change, [Version(id, Element(id, "Changed"))]);
+            var applied = await this.service.ApplyAsync(change);
+            Assert.That(applied.Value, Is.EqualTo(ModelChangeApplication.Applied));
 
-            await this.LoadBranchAsync(this.head, [Element(id, "Initial")]);
+            this.ExpectBranch(this.head);
+            var version = Version(id, Element(id, "Initial"));
+            this.server.Expect(HttpMethod.Get, $"{this.ProjectUri}/commits/{this.head}/diff").WithQueryString("baseCommitId", change.CommitId.ToString())
+                .Respond("application/json", $$"""[{"@type":"DataDifference","compareData":{{version}} }]""");
+            await this.service.LoadBranchHead(this.projectId, this.branchId, CancellationToken.None);
 
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(((PocoPackage)this.assembler.Cache[id].Value).DeclaredName, Is.EqualTo("Initial"));
                 Assert.That(this.service.LocalHead, Is.EqualTo(this.head));
             }
-
-            this.native.Verify(x => x.LoadBranchHead(this.projectId, this.branchId, It.IsAny<CancellationToken>()), Times.Exactly(2));
         }
 
         [Test]
@@ -244,12 +245,11 @@ namespace Mycelium.SDK.REST.Tests
             var id = Guid.NewGuid();
             await this.LoadBranchAsync(this.head, [Element(id, "Before")]);
             var change = this.Change();
-            var next = new Page("next");
-            this.client.Setup(x => x.GetChangesByProjectCommitAsync(this.projectId, change.CommitId, null, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new PagedResult<DataVersion> { Records = [Version(Element(id, "After"))], Next = next });
-            this.client.Setup(x => x.GetChangesByProjectCommitAsync(this.projectId, change.CommitId,
-                    It.Is<QueryParameters>(p => p != null && p.PageAfter.HasValue && p.PageAfter.Value.Token == next.Token), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new HttpRequestException("Offline"));
+            var uri = this.ChangesUri(change);
+            var link = new KeyValuePair<string, string>("Link", $"<{uri}?page%5Bafter%5D=next>; rel=\"next\"");
+            var firstPage = $"[{Version(id, Element(id, "After"))}]";
+            this.server.Expect(HttpMethod.Get, uri).WithExactQueryString("").Respond(HttpStatusCode.OK, [link], "application/json", firstPage);
+            this.server.Expect(HttpMethod.Get, uri).WithQueryString("page[after]", "next").Throw(new HttpRequestException("Offline"));
 
             var failed = await this.service.ApplyAsync(change);
 
@@ -260,9 +260,8 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(((PocoPackage)this.assembler.Cache[id].Value).DeclaredName, Is.EqualTo("Before"));
             }
 
-            this.client.Setup(x => x.GetChangesByProjectCommitAsync(this.projectId, change.CommitId,
-                    It.Is<QueryParameters>(p => p != null && p.PageAfter.HasValue && p.PageAfter.Value.Token == next.Token), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new PagedResult<DataVersion>());
+            this.server.Expect(HttpMethod.Get, uri).WithExactQueryString("").Respond(HttpStatusCode.OK, [link], "application/json", firstPage);
+            this.server.Expect(HttpMethod.Get, uri).WithQueryString("page[after]", "next").Respond("application/json", "[]");
             var retried = await this.service.ApplyAsync(change);
 
             Assert.That(retried.IsError, Is.False);
@@ -279,24 +278,58 @@ namespace Mycelium.SDK.REST.Tests
             var id = Guid.NewGuid();
             await this.LoadBranchAsync(this.head, [Element(id, "Before")]);
             var change = this.Change();
+            var otherId = Guid.NewGuid();
             var invalid = failure switch
             {
-                "identity" => new DataVersion(),
-                "mismatch" => new DataVersion { Identity = new DataIdentity { Id = Guid.NewGuid() }, Payload = Element(id, "Wrong") },
-                "unsupported" => new DataVersion { Identity = new DataIdentity { Id = id }, Payload = new SysML2.NET.PIM.DTO.ExternalData { Id = id } },
-                "duplicate" => Version(Element(id, "Duplicate")),
-                _ => null
+                "identity" => """{"@type":"DataVersion","identity":null,"payload":null}""",
+                "mismatch" => Version(otherId, Element(id, "Wrong")),
+                "unsupported" => Version(otherId, $$"""{"@type":"ExternalData","@id":"{{otherId}}","resourceIdentifier":"urn:example:resource"}"""),
+                "duplicate" => Version(id, Element(id, "Duplicate")),
+                _ => Version(Guid.Empty, "null")
             };
-            this.Delta(change, [Version(Element(id, "After")), invalid]);
+            this.Delta(change, [Version(id, Element(id, "After")), invalid]);
+            var emissions = 0;
+            using var subscription = this.service.Applied.Subscribe(_ => emissions++);
 
             var result = await this.service.ApplyAsync(change);
 
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(result.FirstError.Code, Is.EqualTo("Model.InvalidDelta"));
+                Assert.That(emissions, Is.Zero);
+                Assert.That(this.native.CurrentCommit, Is.EqualTo(this.service.CurrentCommit));
                 Assert.That(this.service.LocalHead, Is.EqualTo(this.head));
                 Assert.That(((PocoPackage)this.assembler.Cache[id].Value).DeclaredName, Is.EqualTo("Before"));
             }
+        }
+
+        [Test]
+        public async Task VerifyThatANullWireRecordFailsBeforeAssemblyAndLeavesTheRevisionAvailableForRetry()
+        {
+            await this.LoadBranchAsync(this.head);
+            var change = this.Change();
+            var id = Guid.NewGuid();
+            this.Delta(change, [Version(id, Element(id, "Partial")), "null"]);
+            var emissions = 0;
+            using var subscription = this.service.Applied.Subscribe(_ => emissions++);
+
+            var failed = await this.service.ApplyAsync(change);
+
+            Assert.That(failed.IsError, Is.True);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(failed.FirstError.Code, Is.EqualTo(SessionErrors.FailedCode));
+                Assert.That(failed.FirstError.Metadata[SessionErrors.ExceptionKey], Is.TypeOf<InvalidOperationException>());
+                Assert.That(this.assembler.Cache, Is.Empty);
+                Assert.That(this.service.LocalHead, Is.EqualTo(this.head));
+                Assert.That(this.service.CurrentCommit, Is.EqualTo(this.native.CurrentCommit));
+                Assert.That(emissions, Is.Zero);
+            }
+
+            this.Delta(change, []);
+            var retried = await this.service.ApplyAsync(change);
+            Assert.That(retried.Value, Is.EqualTo(ModelChangeApplication.Applied));
         }
 
         [TestCase(false)]
@@ -305,21 +338,22 @@ namespace Mycelium.SDK.REST.Tests
         {
             await this.LoadBranchAsync(this.head);
             var change = this.Change();
-            var completion = new TaskCompletionSource<PagedResult<DataVersion>>(TaskCreationOptions.RunContinuationsAsynchronously);
-            this.client.Setup(client => client.GetChangesByProjectCommitAsync(this.projectId, change.CommitId, null, It.IsAny<CancellationToken>())).Returns(completion.Task);
+            var completion = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            this.server.Expect(HttpMethod.Get, this.ChangesUri(change)).Respond(_ => completion.Task);
             var emissions = 0;
             using var subscription = this.service.Applied.Subscribe(_ => emissions++);
             var applying = this.service.ApplyAsync(change);
             var closing = this.service.CloseAsync();
             var reopening = reconnect ? this.service.OpenAsync(ServerAddress) : null;
             Assert.That(this.service.LocalHead, Is.EqualTo(this.head));
-            completion.SetResult(new PagedResult<DataVersion>());
+            completion.SetResult(JsonResponse("[]"));
             var result = await applying;
             await closing;
 
             if (reopening != null)
             {
-                await reopening;
+                var reopened = await reopening;
+                Assert.That(reopened.IsError, Is.False);
             }
 
             Assert.That(result.IsError, Is.False);
@@ -339,16 +373,16 @@ namespace Mycelium.SDK.REST.Tests
             await this.LoadBranchAsync(this.head);
             var first = this.Change();
             var second = this.Change(first.CommitId);
-            var completion = new TaskCompletionSource<PagedResult<DataVersion>>(TaskCreationOptions.RunContinuationsAsynchronously);
-            this.client.Setup(x => x.GetChangesByProjectCommitAsync(this.projectId, first.CommitId, null, It.IsAny<CancellationToken>())).Returns(completion.Task);
-            this.Delta(second, []);
+            var completion = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            this.server.Expect(HttpMethod.Get, this.ChangesUri(first)).Respond(_ => completion.Task);
+            var nextRequest = this.Delta(second, []);
             var observed = new List<Guid>();
             using (this.service.Applied.Subscribe(change => observed.Add(change.CommitId)))
             {
                 var applyingFirst = this.service.ApplyAsync(first);
                 var applyingSecond = this.service.ApplyAsync(second);
-                this.client.Verify(x => x.GetChangesByProjectCommitAsync(this.projectId, second.CommitId, It.IsAny<QueryParameters>(), It.IsAny<CancellationToken>()), Times.Never);
-                completion.SetResult(new PagedResult<DataVersion>());
+                Assert.That(this.server.GetMatchCount(nextRequest), Is.Zero);
+                completion.SetResult(JsonResponse("[]"));
                 await applyingFirst;
                 await applyingSecond;
             }
@@ -374,12 +408,11 @@ namespace Mycelium.SDK.REST.Tests
 
             if (afterRetrieval)
             {
-                this.client.Setup(x => x.GetChangesByProjectCommitAsync(this.projectId, change.CommitId, null, It.IsAny<CancellationToken>()))
-                    .Returns(() =>
-                    {
-                        cancellation.Cancel();
-                        return Task.FromResult(new PagedResult<DataVersion>());
-                    });
+                this.server.Expect(HttpMethod.Get, this.ChangesUri(change)).Respond(_ =>
+                {
+                    cancellation.Cancel();
+                    return JsonResponse("[]");
+                });
             }
             else
             {
@@ -398,7 +431,6 @@ namespace Mycelium.SDK.REST.Tests
         [Test]
         public async Task VerifyThatCompletedApplicationDoesNotRetainTheTransientDto()
         {
-            await this.LoadBranchAsync(this.head);
             var reference = await this.ApplyTransientPayloadAsync();
 
             // Collection distinguishes collectible transport data from payloads retained by the SDK.
@@ -414,17 +446,21 @@ namespace Mycelium.SDK.REST.Tests
         [MethodImpl(MethodImplOptions.NoInlining)]
         private async Task<WeakReference> ApplyTransientPayloadAsync()
         {
+            var target = await this.OpenWithObservedAssemblerAsync();
             WeakReference reference = null;
+            target.Setup(x => x.Synchronize(It.IsAny<IEnumerable<DataVersion>>())).Callback<IEnumerable<DataVersion>>(versions =>
+            {
+                var batch = versions.ToList();
+                reference = new WeakReference(batch.Single().Payload);
+                this.assembler.Synchronize(batch);
+            });
+
             var change = this.Change();
-            this.client.Setup(x => x.GetChangesByProjectCommitAsync(this.projectId, change.CommitId, null, It.IsAny<CancellationToken>()))
-                .Returns(() =>
-                {
-                    var payload = Element(Guid.NewGuid(), "Transient");
-                    reference = new WeakReference(payload);
-                    return Task.FromResult(new PagedResult<DataVersion> { Records = [Version(payload)] });
-                });
-            await this.service.ApplyAsync(change);
-            this.client.Invocations.Clear();
+            var id = Guid.NewGuid();
+            this.Delta(change, [Version(id, Element(id, "Transient"))]);
+            var result = await this.service.ApplyAsync(change);
+            Assert.That(result.IsError, Is.False);
+            target.Invocations.Clear();
             return reference;
         }
 
@@ -454,30 +490,46 @@ namespace Mycelium.SDK.REST.Tests
             }
         }
 
-        [Test]
-        public async Task VerifyThatAnAssemblerFailureInvalidatesTheRevisionWithoutPublishingOrPretendingRollback()
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task VerifyThatInterruptedAssemblyInvalidatesBothRevisionsWithoutPublishing(bool notification)
         {
-            await this.LoadBranchAsync(this.head);
+            var failing = await this.OpenWithObservedAssemblerAsync();
+            failing.Setup(x => x.Synchronize(It.IsAny<IEnumerable<DataVersion>>())).Callback<IEnumerable<DataVersion>>(versions =>
+            {
+                this.assembler.Synchronize(versions);
+                throw new InvalidOperationException("Assembly interrupted");
+            });
+
             var change = this.Change();
-            this.Delta(change, [Version(Element(Guid.NewGuid(), "Partial"))]);
-            var failing = new Mock<IAssembler>(MockBehavior.Strict);
-            failing.Setup(x => x.Synchronize(It.IsAny<IEnumerable<SysML2.NET.PIM.DTO.DataVersion>>()))
-                .Callback<IEnumerable<SysML2.NET.PIM.DTO.DataVersion>>(versions =>
-                {
-                    this.assembler.Synchronize(versions);
-                    throw new InvalidOperationException("Assembly interrupted");
-                });
-            this.native.SetupGet(x => x.Assembler).Returns(failing.Object);
+            var id = Guid.NewGuid();
+            var version = Version(id, Element(id, "Partial"));
             var emissions = 0;
             using var subscription = this.service.Applied.Subscribe(_ => emissions++);
+            Error error;
 
-            var result = await this.service.ApplyAsync(change);
+            if (notification)
+            {
+                this.Delta(change, [version]);
+                error = (await this.service.ApplyAsync(change)).FirstError;
+            }
+            else
+            {
+                this.server.Expect(HttpMethod.Get, $"{this.ProjectUri}/commits/{change.CommitId}/diff")
+                    .Respond("application/json", $$"""[{"@type":"DataDifference","compareData":{{version}} }]""");
+                error = (await this.service.ExecuteAsync((context, token) => context.LoadCommit(this.projectId, change.CommitId, token))).FirstError;
+            }
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.FailedCode));
+                Assert.That(error.Code, Is.EqualTo(SessionErrors.FailedCode));
+                Assert.That(this.assembler.Cache.ContainsKey(id), Is.True);
+                Assert.That(this.native.CurrentCommit, Is.Null);
+                Assert.That(this.native.CurrentBranch, Is.Null);
+                Assert.That(this.service.CurrentCommit, Is.Null);
                 Assert.That(this.service.ActiveBranch, Is.Null);
                 Assert.That(this.service.LocalHead, Is.Null);
+                Assert.That(this.service.Client, Is.SameAs(this.native.Client));
                 Assert.That(emissions, Is.Zero);
             }
         }
@@ -487,8 +539,8 @@ namespace Mycelium.SDK.REST.Tests
         {
             await this.LoadBranchAsync(this.head);
             var otherCommit = Guid.NewGuid();
-            this.client.Setup(x => x.GetElementsByProjectCommitAsync(this.projectId, otherCommit, null, null, It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new HttpRequestException("Offline"));
+            this.server.When(HttpMethod.Get, $"{this.ProjectUri}/commits/{otherCommit}/diff").Respond(HttpStatusCode.NotImplemented);
+            this.server.When(HttpMethod.Get, $"{this.ProjectUri}/commits/{otherCommit}/elements").Throw(new HttpRequestException("Offline"));
 
             var result = await this.service.ExecuteAsync((context, token) => context.LoadCommit(this.projectId, otherCommit, token));
 
@@ -506,12 +558,13 @@ namespace Mycelium.SDK.REST.Tests
         {
             await this.LoadBranchAsync(this.head);
             var otherCommit = Guid.NewGuid();
-            var completion = new TaskCompletionSource<PagedResult<IElement>>(TaskCreationOptions.RunContinuationsAsynchronously);
-            this.client.Setup(client => client.GetElementsByProjectCommitAsync(this.projectId, otherCommit, null, null, It.IsAny<CancellationToken>())).Returns(completion.Task);
+            var completion = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            this.server.Expect(HttpMethod.Get, $"{this.ProjectUri}/commits/{otherCommit}/diff").Respond(HttpStatusCode.NotImplemented);
+            this.server.Expect(HttpMethod.Get, $"{this.ProjectUri}/commits/{otherCommit}/elements").Respond(_ => completion.Task);
             var loading = this.service.ExecuteAsync((context, token) => context.LoadCommit(this.projectId, otherCommit, token));
             var closing = this.service.CloseAsync();
             Assert.That(this.service.CurrentCommit, Is.EqualTo((this.projectId, this.head)));
-            completion.SetResult(new PagedResult<IElement> { Records = [Element(Guid.NewGuid(), "Retired")] });
+            completion.SetResult(JsonResponse($"[{Element(Guid.NewGuid(), "Retired")}]"));
             var result = await loading;
             await closing;
 
@@ -527,14 +580,12 @@ namespace Mycelium.SDK.REST.Tests
         [Test]
         public async Task VerifyThatFailedModelReplacementInvalidatesTheSessionRevision()
         {
-            await this.LoadBranchAsync(this.head);
             var otherCommit = Guid.NewGuid();
+            var failing = await this.OpenWithObservedAssemblerAsync();
+            this.server.Expect(HttpMethod.Get, $"{this.ProjectUri}/commits/{otherCommit}/diff").Respond(HttpStatusCode.NotImplemented);
             this.Elements(otherCommit, [Element(Guid.NewGuid(), "Replacement")]);
-            var failing = new Mock<IAssembler>(MockBehavior.Strict);
-            failing.SetupGet(assembler => assembler.Cache).Returns(this.assembler.Cache);
-            failing.Setup(assembler => assembler.Synchronize(It.IsAny<IEnumerable<IElement>>(), It.IsAny<IEnumerable<Guid>>()))
+            failing.Setup(assembler => assembler.Synchronize(It.Is<IEnumerable<IElement>>(elements => elements.Any()), It.IsAny<IEnumerable<Guid>>()))
                 .Throws(new InvalidOperationException("Assembly interrupted"));
-            this.native.SetupGet(connection => connection.Assembler).Returns(failing.Object);
 
             var result = await this.service.ExecuteAsync((context, token) => context.LoadCommit(this.projectId, otherCommit, token));
 
@@ -559,12 +610,15 @@ namespace Mycelium.SDK.REST.Tests
             }
 
             await Assert.ThatAsync(() => this.service.ApplyAsync(null), Throws.ArgumentNullException);
+            await Assert.ThatAsync(() => this.service.ApplyCommit(this.projectId, this.branchId, this.head, null, CancellationToken.None), Throws.ArgumentNullException);
+            await Assert.ThatAsync(() => this.service.ApplyCommit(this.projectId, this.branchId, this.head, [Guid.Empty], CancellationToken.None), Throws.ArgumentException);
             await Assert.ThatAsync(() => this.service.LoadBranchHead(Guid.Empty, this.branchId, CancellationToken.None), Throws.ArgumentException);
             await Assert.ThatAsync(() => this.service.LoadBranchHead(this.projectId, Guid.Empty, CancellationToken.None), Throws.ArgumentException);
             await Assert.ThatAsync(() => this.service.LoadCommit(Guid.Empty, this.head, CancellationToken.None), Throws.ArgumentException);
             await Assert.ThatAsync(() => this.service.LoadCommit(this.projectId, Guid.Empty, CancellationToken.None), Throws.ArgumentException);
 
             await this.service.CloseAsync();
+            await Assert.ThatAsync(() => this.service.ApplyCommit(this.projectId, this.branchId, this.head, [], CancellationToken.None), Throws.InvalidOperationException);
             await Assert.ThatAsync(() => this.service.LoadBranchHead(this.projectId, this.branchId, CancellationToken.None), Throws.InvalidOperationException);
             await Assert.ThatAsync(() => this.service.LoadCommit(this.projectId, this.head, CancellationToken.None), Throws.InvalidOperationException);
         }
@@ -661,25 +715,16 @@ namespace Mycelium.SDK.REST.Tests
         [Test]
         public async Task VerifyThatConcurrentDisposalRejectsPendingWorkAndClosesAfterTheActiveOperation()
         {
-            await this.LoadBranchAsync(this.head);
+            var target = await this.OpenWithObservedAssemblerAsync();
+            target.Setup(x => x.Synchronize(It.IsAny<IEnumerable<DataVersion>>()));
             var first = this.Change();
             var second = this.Change(first.CommitId);
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var response = new TaskCompletionSource<PagedResult<DataVersion>>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            this.client.Setup(client => client.GetChangesByProjectCommitAsync(this.projectId, first.CommitId, null, It.IsAny<CancellationToken>()))
-                .Returns(() =>
-                {
-                    entered.TrySetResult();
-                    return response.Task;
-                });
-            this.native.Setup(connection => connection.Close()).Callback(() =>
+            var response = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            this.server.Expect(HttpMethod.Get, this.ChangesUri(first)).Respond(_ =>
             {
-                this.connectedClient = null;
-                this.nativeBranch = null;
-                this.nativeCommit = null;
-                this.assembler.Synchronize([], this.assembler.Cache.Keys.ToArray());
-                closed.TrySetResult();
+                entered.TrySetResult();
+                return response.Task;
             });
             var emissions = 0;
             using var subscription = this.service.Applied.Subscribe(_ => emissions++);
@@ -688,10 +733,9 @@ namespace Mycelium.SDK.REST.Tests
             var pending = this.service.ApplyAsync(second);
             await Task.WhenAll(Task.Run(this.service.Dispose), Task.Run(this.service.Dispose)).WaitAsync(TimeSpan.FromSeconds(10));
             var rejected = await this.service.GetProjectsAsync();
-            response.SetResult(new PagedResult<DataVersion>());
+            response.SetResult(JsonResponse("[]"));
             var applied = await active.WaitAsync(TimeSpan.FromSeconds(10));
             var skipped = await pending.WaitAsync(TimeSpan.FromSeconds(10));
-            await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
             await this.service.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
 
             using (Assert.EnterMultipleScope())
@@ -702,11 +746,12 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(emissions, Is.Zero);
                 Assert.That(this.service.LocalHead, Is.Null);
                 Assert.That(this.service.ServerAddress, Is.Null);
+                Assert.That(this.server.GetMatchCount(this.server.Fallback), Is.Zero);
             }
 
-            this.client.Verify(client => client.GetChangesByProjectCommitAsync(this.projectId, second.CommitId, It.IsAny<QueryParameters>(), It.IsAny<CancellationToken>()), Times.Never);
-            this.native.Verify(connection => connection.Close(), Times.Once);
+            target.Verify(x => x.Synchronize(It.IsAny<IEnumerable<IElement>>(), It.IsAny<IEnumerable<Guid>>()), Times.Once);
         }
+
         [Test]
         public async Task VerifyThatCancelledModelLoadingPreservesThePublishedRevisionAndFollowingWorkContinues()
         {
@@ -714,12 +759,11 @@ namespace Mycelium.SDK.REST.Tests
             var branch = this.service.ActiveBranch;
             var otherCommit = Guid.NewGuid();
             using var cancellation = new CancellationTokenSource();
-            this.client.Setup(client => client.GetElementsByProjectCommitAsync(this.projectId, otherCommit, null, null, It.IsAny<CancellationToken>()))
-                .Returns(async () =>
-                {
-                    await cancellation.CancelAsync();
-                    return new PagedResult<IElement> { Records = [Element(Guid.NewGuid(), "Cancelled")] };
-                });
+            this.server.Expect(HttpMethod.Get, $"{this.ProjectUri}/commits/{otherCommit}/diff").Respond(async _ =>
+            {
+                await cancellation.CancelAsync();
+                return JsonResponse("[]");
+            });
 
             var result = await this.service.ExecuteAsync((context, token) => context.LoadCommit(this.projectId, otherCommit, token), cancellation.Token);
 
@@ -736,26 +780,105 @@ namespace Mycelium.SDK.REST.Tests
             Assert.That(applied.IsError, Is.False);
             Assert.That(this.service.LocalHead, Is.EqualTo(following.CommitId));
         }
-        private async Task LoadNativeFixtureAsync(Guid project, Guid? commit, CancellationToken token)
+
+        [Test]
+        public async Task VerifyThatASupersededReadPublishesTheNativeRevisionWithoutEmitting()
         {
-            if (commit is { } cached && this.nativeCommit == (project, cached))
+            await this.LoadBranchAsync(this.head);
+            var change = this.Change();
+            var emissions = 0;
+            using var subscription = this.service.Applied.Subscribe(_ => emissions++);
+            this.server.Expect(HttpMethod.Get, this.ChangesUri(change)).Respond(async _ =>
             {
-                return;
+                await this.native.LoadCommit(this.projectId, this.head, CancellationToken.None);
+                return JsonResponse("[]");
+            });
+
+            var result = await this.service.ApplyAsync(change);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.FirstError.Code, Is.EqualTo("Model.Stale"));
+                Assert.That(this.service.CurrentBranch, Is.Null);
+                Assert.That(this.service.CurrentCommit, Is.EqualTo(this.native.CurrentCommit));
+                Assert.That(this.service.LocalHead, Is.EqualTo(this.head));
+                Assert.That(emissions, Is.Zero);
             }
-
-            var elements = commit is { } id
-                ? (await this.client.Object.GetElementsByProjectCommitAsync(project, id, cancellationToken: token)).Records
-                : [];
-
-            token.ThrowIfCancellationRequested();
-            this.native.Object.Assembler.Synchronize(elements, this.assembler.Cache.Keys.Except(elements.Select(element => element.Id)).ToArray());
-            this.nativeCommit = commit is { } headId ? (project, headId) : null;
         }
 
-        private async Task LoadBranchAsync(Guid? commit, IReadOnlyList<IElement> elements = null)
+        [Test]
+        public async Task VerifyThatNativeContextReturnsStaleWhenTheConnectionIsRetiredDuringRetrieval()
         {
-            this.client.Setup(x => x.GetBranchesByProjectAndIdAsync(this.projectId, this.branchId, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new Branch { Id = this.branchId, Head = commit });
+            await this.LoadBranchAsync(this.head);
+            var change = this.Change();
+            this.server.Expect(HttpMethod.Get, this.ChangesUri(change)).Respond(_ =>
+            {
+                this.native.Close();
+                return JsonResponse("[]");
+            });
+
+            var result = await this.service.ApplyCommit(change.ProjectId, change.BranchId, change.CommitId, change.Parents, CancellationToken.None);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result, Is.EqualTo(CommitApplication.Stale));
+                Assert.That(this.service.CurrentCommit, Is.Null);
+                Assert.That(this.service.CurrentBranch, Is.Null);
+                Assert.That(this.service.ServerAddress, Is.Null);
+                Assert.That(this.service.Client, Is.Null);
+            }
+        }
+
+        [Test]
+        public async Task VerifyThatNativeContextApplicationQueuesBehindNotificationsAndPublishesTheNativeHead()
+        {
+            await this.LoadBranchAsync(this.head);
+            var first = this.Change();
+            var next = this.Change(first.CommitId);
+            var completion = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            this.server.Expect(HttpMethod.Get, this.ChangesUri(first)).Respond(_ => completion.Task);
+            var request = this.Delta(next, []);
+            var observed = new List<ModelChangeNotification>();
+            using var subscription = this.service.Applied.Subscribe(observed.Add);
+            var applying = this.service.ApplyAsync(first);
+            Guid[] parents = [first.CommitId];
+            var queued = this.service.ApplyCommit(this.projectId, this.branchId, next.CommitId, parents, CancellationToken.None);
+            parents[0] = Guid.NewGuid();
+            Assert.That(this.server.GetMatchCount(request), Is.Zero);
+            completion.SetResult(JsonResponse("[]"));
+            var applied = await applying;
+            var result = await queued;
+            var duplicate = await this.service.ApplyAsync(next);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(applied.Value, Is.EqualTo(ModelChangeApplication.Applied));
+                Assert.That(result, Is.EqualTo(CommitApplication.Applied));
+                Assert.That(duplicate.Value, Is.EqualTo(ModelChangeApplication.AlreadyApplied));
+                Assert.That(this.service.CurrentCommit, Is.EqualTo(this.native.CurrentCommit));
+                Assert.That(this.service.LocalHead, Is.EqualTo(next.CommitId));
+                Assert.That(this.service.CurrentBranch, Is.EqualTo(this.native.CurrentBranch));
+                Assert.That(observed, Is.EqualTo<ModelChangeNotification[]>([first]), "Only transport notifications are emitted.");
+                Assert.That(this.server.GetMatchCount(request), Is.EqualTo(1));
+            }
+        }
+
+        private async Task<Mock<IAssembler>> OpenWithObservedAssemblerAsync()
+        {
+            await this.service.DisposeAsync();
+            var target = new Mock<IAssembler>(MockBehavior.Strict);
+            target.SetupGet(x => x.Cache).Returns(this.assembler.Cache);
+            target.Setup(x => x.Synchronize(It.IsAny<IEnumerable<IElement>>(), It.IsAny<IEnumerable<Guid>>()))
+                .Callback<IEnumerable<IElement>, IEnumerable<Guid>>(this.assembler.Synchronize);
+            await this.OpenAsync(target.Object);
+            await this.LoadBranchAsync(this.head);
+            target.Invocations.Clear();
+            return target;
+        }
+
+        private async Task LoadBranchAsync(Guid? commit, IReadOnlyList<string> elements = null)
+        {
+            this.ExpectBranch(commit);
 
             if (commit is { } id)
             {
@@ -766,16 +889,23 @@ namespace Mycelium.SDK.REST.Tests
             Assert.That(loaded.IsError, Is.False, loaded.IsError ? loaded.FirstError.Description : "Branch loaded.");
         }
 
-        private void Elements(Guid commit, IReadOnlyList<IElement> elements)
+        private void ExpectBranch(Guid? commit)
         {
-            this.client.Setup(x => x.GetElementsByProjectCommitAsync(this.projectId, commit, It.IsAny<bool?>(), It.IsAny<QueryParameters>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new PagedResult<IElement> { Records = elements });
+            var target = commit.HasValue ? $$"""{"@id":"{{commit}}"}""" : "null";
+            this.server.Expect(HttpMethod.Get, $"{this.ProjectUri}/branches/{this.branchId}")
+                .Respond("application/json", $$"""{"@type":"Branch","@id":"{{this.branchId}}","head":{{target}} }""");
         }
 
-        private void Delta(ModelChangeNotification change, IReadOnlyList<DataVersion> versions)
+        private void Elements(Guid commit, IReadOnlyList<string> elements)
         {
-            this.client.Setup(x => x.GetChangesByProjectCommitAsync(this.projectId, change.CommitId, It.IsAny<QueryParameters>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new PagedResult<DataVersion> { Records = versions });
+            this.server.Expect(HttpMethod.Get, $"{this.ProjectUri}/commits/{commit}/elements").Respond("application/json", $"[{string.Join(",", elements)}]");
+        }
+
+        private string ChangesUri(ModelChangeNotification change) => $"{this.ProjectUri}/commits/{change.CommitId}/changes";
+
+        private MockedRequest Delta(ModelChangeNotification change, IReadOnlyList<string> versions)
+        {
+            return this.server.Expect(HttpMethod.Get, this.ChangesUri(change)).Respond("application/json", $"[{string.Join(",", versions)}]");
         }
 
         private ModelChangeNotification Change(Guid? parent = null)
@@ -783,14 +913,13 @@ namespace Mycelium.SDK.REST.Tests
             return new ModelChangeNotification(this.projectId, this.branchId, Guid.NewGuid(), [parent ?? this.head]);
         }
 
-        private static Package Element(Guid id, string name)
+        private static string Element(Guid id, string name) => $$"""{"@type":"Package","@id":"{{id}}","elementId":"{{id}}","declaredName":"{{name}}"}""";
+
+        private static string Version(Guid id, string payload)
         {
-            return new Package { Id = id, ElementId = id.ToString(), DeclaredName = name };
+            return $$"""{"@type":"DataVersion","@id":"{{Guid.NewGuid()}}","identity":{"@type":"DataIdentity","@id":"{{id}}"},"payload":{{payload}} }""";
         }
 
-        private static DataVersion Version(Package payload)
-        {
-            return new DataVersion { Id = Guid.NewGuid(), Identity = new DataIdentity { Id = payload.Id }, Payload = payload };
-        }
+        private static HttpResponseMessage JsonResponse(string json) => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
     }
 }

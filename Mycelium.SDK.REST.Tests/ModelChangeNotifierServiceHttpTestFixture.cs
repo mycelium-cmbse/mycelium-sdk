@@ -77,6 +77,7 @@ namespace Mycelium.SDK.REST.Tests
                         Assert.That(((Package)original).DeclaredName, Is.EqualTo("After"));
                         Assert.That(assembler.Cache.ContainsKey(deleted), Is.False);
                         Assert.That(notifier.LocalHead, Is.EqualTo(commit));
+                        Assert.That(native.CurrentCommit, Is.EqualTo(session.CurrentCommit));
                     }
 
                     emissions++;
@@ -90,7 +91,7 @@ namespace Mycelium.SDK.REST.Tests
                     Assert.That(emissions, Is.EqualTo(1));
                 }
 
-                // Reloading the native cached head must undo the delta, not reuse the mutated graph.
+                server.Expect(HttpMethod.Get, $"{projectUri}/commits/{head}/diff").WithQueryString("baseCommitId", commit.ToString()).Respond(HttpStatusCode.NotImplemented);
                 server.Expect(HttpMethod.Get, $"{projectUri}/commits/{head}/elements").Respond("application/json",
                     $$$"""[{"@type":"Package","@id":"{{{retained}}}","elementId":"{{{retained}}}","declaredName":"Before"}]""");
                 var reloaded = await session.ExecuteAsync((context, token) => context.LoadCommit(project, head, token));
