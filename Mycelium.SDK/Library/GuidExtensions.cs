@@ -10,6 +10,7 @@
 namespace Mycelium.SDK.Library
 {
     using System;
+    using System.Diagnostics.CodeAnalysis;
     using System.Security.Cryptography;
     using System.Text;
 
@@ -54,21 +55,33 @@ namespace Mycelium.SDK.Library
                 SwapGuidByteOrder(namespaceBytes);
 
                 byte[] input = [.. namespaceBytes, .. Encoding.UTF8.GetBytes(name)];
-                byte[] hash;
 
-                // RFC 4122 §4.3 mandates SHA-1 for version 5: the hash derives an identifier and protects nothing.
-                using (var sha1 = SHA1.Create())
-                {
-                    hash = sha1.ComputeHash(input);
-                }
-
-                var uuidBytes = hash[..16];
+                var uuidBytes = ComputeSha1Hash(input)[..16];
                 uuidBytes[6] = (byte)((uuidBytes[6] & 0x0F) | 0x50);
                 uuidBytes[8] = (byte)((uuidBytes[8] & 0x3F) | 0x80);
                 SwapGuidByteOrder(uuidBytes);
 
                 return new Guid(uuidBytes);
             }
+        }
+
+        /// <summary>
+        /// Computes the SHA-1 hash that RFC 4122 §4.3 prescribes for a version 5 UUID.
+        /// </summary>
+        /// <param name="input">The bytes of the name space followed by those of the name.</param>
+        /// <returns>The 20 bytes of the hash.</returns>
+        [SuppressMessage("Security", "S4790:Using weak hashing algorithms is security-sensitive",
+            Justification = "RFC 4122 §4.3 mandates SHA-1 for a version 5 UUID: the hash derives an identifier and protects nothing.")]
+        private static byte[] ComputeSha1Hash(byte[] input)
+        {
+#if NET5_0_OR_GREATER
+            return SHA1.HashData(input);
+#else
+            using (var sha1 = SHA1.Create())
+            {
+                return sha1.ComputeHash(input);
+            }
+#endif
         }
 
         /// <summary>

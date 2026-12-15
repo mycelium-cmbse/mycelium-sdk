@@ -10,6 +10,7 @@
 namespace Mycelium.SDK.Library
 {
     using System;
+    using System.Diagnostics.CodeAnalysis;
 
     /// <summary>
     /// A SysML v2 standard library provisioned as a read-only project, which a user project uses through a <c>ProjectUsage</c>.
@@ -19,6 +20,8 @@ namespace Mycelium.SDK.Library
         /// <summary>
         /// The URL that, followed by the library name, names the project in the RFC 4122 URL name space.
         /// </summary>
+        [SuppressMessage("Major Code Smell", "S1075:URIs should not be hardcoded",
+            Justification = "The URL is a name that seeds the project id, never a location that is read.")]
         private const string ProjectUrlPrefix = "https://github.com/mycelium-cmbse/library/";
 
         /// <summary>
