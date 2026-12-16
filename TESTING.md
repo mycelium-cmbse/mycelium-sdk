@@ -2,7 +2,7 @@
 
 Conventions for **every test project in this solution** — `Mycelium.SDK.Tests/` and `Mycelium.SDK.CodeGenerator.Tests/` today, and any `*.Tests` project added later. Read this before writing or modifying a test. The existing fixtures are the reference implementations — when in doubt, follow the closest one rather than inventing a new shape.
 
-Sections 1–4 and 6–7 are **universal**: they bind every test project regardless of what it covers. Section 5 describes the verification model of the **code-generation pipeline** specifically, and applies where generated output is involved.
+Sections 1–4 and 7 are **universal**: they bind every test project regardless of what it covers. Section 6 binds the test projects of production code. Section 5 describes the verification model of the **code-generation pipeline** specifically, and applies where generated output is involved.
 
 ## 1. Framework
 

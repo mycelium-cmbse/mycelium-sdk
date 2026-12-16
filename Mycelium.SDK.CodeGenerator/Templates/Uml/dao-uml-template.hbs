@@ -178,12 +178,10 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         /// <summary>
         /// Gets the statement that replaces the JSON document of one stored object of this class, without its reference members.
         {{ #if (#Class.QueryManagedTimestamps this) }}
-        /// The database assigns the transaction time to the managed date and time values assigned on update, and the stored values of those
-        /// assigned on creation only are kept.
+        /// The database sets each managed date and time value: the transaction time when it is assigned on update, its stored value otherwise.
         {{ /if }}
         {{ #if (#Class.QueryManagedValuesStoredOnUpdate this) }}
-        /// The statement returns the stored managed values, the references assigned on creation only included, for
-        /// <see cref="ApplyStoredManagedValuesOnUpdate" />.
+        /// The statement returns the stored managed values for <see cref="ApplyStoredManagedValuesOnUpdate" />.
         {{ /if }}
         /// </summary>
         protected override string UpdateDataSql => """
@@ -260,9 +258,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         {{ #if (#Class.QueryManagedValuesStoredOnUpdate this) }}
 
         /// <summary>
-        /// Applies to an updated object the managed values stored by the update, as returned by <see cref="UpdateDataSql" />: the transaction
-        /// time of the date and time values assigned on update, and the kept value of the date and time values and of the references assigned
-        /// on creation only.
+        /// Applies to an updated object the stored managed values, as returned by <see cref="UpdateDataSql" />.
         /// </summary>
         /// <param name="dto">
         /// The object passed in for update, which receives the stored values.

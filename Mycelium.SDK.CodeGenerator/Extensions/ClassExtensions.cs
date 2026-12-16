@@ -534,7 +534,9 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             /// Thrown when the class is <see langword="null" />.
             /// </exception>
             /// <exception cref="InvalidOperationException">
-            /// Thrown when a managed property with an <c>onAction</c> value is neither a single reference nor a single date and time value.
+            /// Thrown when the <c>onAction</c> tagged value names an unsupported action, when a managed property with an <c>onAction</c> value is
+            /// neither a single reference nor a single date and time value, or when a single-valued reference and its eligible scalar opposite form
+            /// an association that is not a composition.
             /// </exception>
             public IReadOnlyList<IProperty> QueryManagedValuesStoredOnUpdate()
             {
