@@ -17,8 +17,8 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
 
     /// <summary>
     /// Generates one Functional Data repository per abstract Fabric class, which reads the objects of the concrete classes of its subtree
-    /// through their data access objects, and the repository provider that resolves the repository of an abstract class kind. A concrete
-    /// class is read through its own data access object and gets no repository.
+    /// through their data access objects, and the repository provider that resolves the repository of an abstract class kind and holds the
+    /// class kinds of its concrete subtree. A concrete class is read through its own data access object and gets no repository.
     /// </summary>
     public sealed class UmlRepositoryGenerator : UmlHandleBarsGenerator
     {
@@ -146,7 +146,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         /// Renders the repository provider over every abstract class without writing it.
         /// </summary>
         /// <param name="classes">
-        /// The abstract UML classes, in ordinal name order, whose repositories the provider resolves.
+        /// The abstract UML classes, in ordinal name order, whose repositories and concrete subtree class kinds the provider holds.
         /// </param>
         /// <returns>
         /// The <c>RepositoryProvider.cs</c> filename and its formatted source.
