@@ -25,10 +25,12 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
     using Mycelium.SDK.DTO;
     using Mycelium.SDK.Serializer.MessagePack.Helpers;
 
+    using SerializerFoundation;
+
     [TestFixture]
     public class PayloadTestFixture
     {
-        private static readonly MessagePackSerializerOptions SerializerOptions = MessagePackSerializerOptions.Standard.WithResolver(DataFormatterResolver.Instance);
+        private static readonly MessagePackSerializerOptions SerializerOptions = DataFormatterResolver.Options;
 
         private Serializer serializer;
 
@@ -42,14 +44,14 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         }
 
         [Test]
-        public void Verify_that_resolver_selects_the_cached_payload_formatter()
+        public void VerifyThatResolverSelectsTheCachedPayloadFormatter()
         {
-            var first = DataFormatterResolver.Instance.GetFormatter<Payload>();
-            var second = DataFormatterResolver.Instance.GetFormatter<Payload>();
+            var first = DataFormatterResolver.Instance.GetFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer, Payload>();
+            var second = DataFormatterResolver.Instance.GetFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer, Payload>();
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(first, Is.TypeOf<PayloadMessagePackFormatter>());
+                Assert.That(first, Is.TypeOf<PayloadMessagePackFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer>>());
                 Assert.That(second, Is.SameAs(first));
             }
         }
@@ -79,7 +81,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         [TestCase(DateTimeKind.Utc)]
         [TestCase(DateTimeKind.Local)]
         [TestCase(DateTimeKind.Unspecified)]
-        public void Verify_that_envelope_writes_created_then_every_ordinal_group(DateTimeKind kind)
+        public void VerifyThatEnvelopeWritesCreatedThenEveryOrdinalGroup(DateTimeKind kind)
         {
             var secondPolicy = CreateFunctionalProjectPolicy();
             secondPolicy.Id = Guid.Parse("20000000-0000-0000-0000-000000000001");
@@ -95,7 +97,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
             payload.Created = new DateTime(2026, 1, 2, 3, 4, 5, kind).AddTicks(1234567);
 
             var bytes = MessagePackSerializer.Serialize(payload, SerializerOptions);
-            var reader = new MessagePackReader(bytes);
+            using var reader = new MessagePackReader(bytes.AsMemory());
             var groups = QueryGroupProperties();
 
             Assert.That(reader.ReadArrayHeader(), Is.EqualTo(groups.Length + 1));
@@ -244,23 +246,22 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         }
 
         [Test]
-        public void Verify_that_created_rejects_native_timestamps()
+        public void VerifyThatCreatedRejectsNativeTimestamps()
         {
             var groups = QueryGroupProperties();
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
+            using var writer = new MessagePackWriter();
 
             writer.WriteArrayHeader(groups.Length + 1);
-            writer.Write(new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+            writer.WriteTimestamp(new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc));
 
             foreach (var group in groups)
             {
                 writer.WriteArrayHeader(0);
             }
 
-            writer.Flush();
+            var writerBytes = writer.ToArray();
 
-            Assert.That(() => DeserializeDirect(buffer.WrittenMemory.ToArray()), Throws.TypeOf<MessagePackSerializationException>());
+            Assert.That(() => DeserializeDirect(writerBytes), Throws.TypeOf<MessagePackSerializationException>());
         }
 
         [Test]
@@ -289,21 +290,19 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         }
 
         [Test]
-        public void Verify_that_deserializer_rejects_nil_wrong_length_and_null_items()
+        public void VerifyThatDeserializerRejectsNilWrongLengthAndNullItems()
         {
-            var nilBuffer = new ArrayBufferWriter<byte>();
-            var nilWriter = new MessagePackWriter(nilBuffer);
+            using var nilWriter = new MessagePackWriter();
             nilWriter.WriteNil();
-            nilWriter.Flush();
+            var nilWriterBytes = nilWriter.ToArray();
 
-            Assert.That(() => DeserializeDirect(nilBuffer.WrittenMemory.ToArray()), Throws.TypeOf<MessagePackSerializationException>());
+            Assert.That(() => DeserializeDirect(nilWriterBytes), Throws.TypeOf<MessagePackSerializationException>());
 
             var groups = QueryGroupProperties();
 
             foreach (var fieldCount in new[] { 0, groups.Length, groups.Length + 2 })
             {
-                var countBuffer = new ArrayBufferWriter<byte>();
-                var countWriter = new MessagePackWriter(countBuffer);
+                using var countWriter = new MessagePackWriter();
                 countWriter.WriteArrayHeader(fieldCount);
 
                 for (var index = 0; index < fieldCount; index++)
@@ -311,17 +310,16 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
                     countWriter.WriteNil();
                 }
 
-                countWriter.Flush();
+                var countWriterBytes = countWriter.ToArray();
 
-                Assert.That(() => DeserializeDirect(countBuffer.WrittenMemory.ToArray()), Throws.TypeOf<MessagePackSerializationException>());
+                Assert.That(() => DeserializeDirect(countWriterBytes), Throws.TypeOf<MessagePackSerializationException>());
             }
 
             Assert.That(groups, Is.Not.Empty);
 
-            var itemBuffer = new ArrayBufferWriter<byte>();
-            var itemWriter = new MessagePackWriter(itemBuffer);
+            using var itemWriter = new MessagePackWriter();
             itemWriter.WriteArrayHeader(groups.Length + 1);
-            itemWriter.Write(new DateTime(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc).ToString("o", CultureInfo.InvariantCulture));
+            itemWriter.WriteString(new DateTime(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc).ToString("o", CultureInfo.InvariantCulture));
             itemWriter.WriteArrayHeader(1);
             itemWriter.WriteNil();
 
@@ -330,30 +328,31 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
                 itemWriter.WriteArrayHeader(0);
             }
 
-            itemWriter.Flush();
+            var itemWriterBytes = itemWriter.ToArray();
 
-            Assert.That(() => DeserializeDirect(itemBuffer.WrittenMemory.ToArray()), Throws.TypeOf<MessagePackSerializationException>());
+            Assert.That(() => DeserializeDirect(itemWriterBytes), Throws.TypeOf<MessagePackSerializationException>());
         }
 
         [TestCase(false)]
         [TestCase(true)]
-        public void Verify_that_sync_stream_facades_round_trip_mixed_and_empty_payloads(bool empty)
+        public void VerifyThatSyncStreamFacadesRoundTripMixedAndEmptyPayloads(bool empty)
         {
             var source = CreateTransportItems(empty);
 
-            using var stream = new MemoryStream();
+            IEnumerable<IThing> actual;
 
-            this.serializer.Serialize(source, stream);
+            using (var stream = new MemoryStream())
+            {
+                this.serializer.Serialize(source, stream);
 
-            Assert.That(stream.CanWrite, Is.True);
+                Assert.That(stream.CanWrite, Is.True);
 
-            stream.Position = 0;
+                stream.Position = 0;
 
-            var actual = this.deSerializer.DeSerialize(stream);
+                actual = this.deSerializer.DeSerialize(stream);
 
-            Assert.That(stream.CanRead, Is.True);
-
-            stream.Dispose();
+                Assert.That(stream.CanRead, Is.True);
+            }
 
             AssertTransportItems(actual, empty);
         }
@@ -373,27 +372,28 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
         [TestCase(false)]
         [TestCase(true)]
-        public async Task Verify_that_async_stream_facades_round_trip_mixed_and_empty_payloads(bool empty)
+        public async Task VerifyThatAsyncStreamFacadesRoundTripMixedAndEmptyPayloads(bool empty)
         {
-            using var stream = new MemoryStream();
+            IEnumerable<IThing> actual;
 
-            await this.serializer.SerializeAsync(CreateTransportItems(empty), stream, CancellationToken.None);
+            await using (var stream = new MemoryStream())
+            {
+                await this.serializer.SerializeAsync(CreateTransportItems(empty), stream, CancellationToken.None);
 
-            Assert.That(stream.CanWrite, Is.True);
+                Assert.That(stream.CanWrite, Is.True);
 
-            stream.Position = 0;
+                stream.Position = 0;
 
-            var actual = await this.deSerializer.DeSerializeAsync(stream, CancellationToken.None);
+                actual = await this.deSerializer.DeSerializeAsync(stream, CancellationToken.None);
 
-            Assert.That(stream.CanRead, Is.True);
-
-            stream.Dispose();
+                Assert.That(stream.CanRead, Is.True);
+            }
 
             AssertTransportItems(actual, empty);
         }
 
         [Test]
-        public void Verify_that_facades_preserve_collection_semantics_and_source_order()
+        public void VerifyThatFacadesPreserveCollectionSemanticsAndSourceOrder()
         {
             var ordered = CreateComment();
             var originalReplies = ordered.Replies.ToArray();
@@ -442,7 +442,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(comments.Select(comment => comment.Id), Is.EqualTo(new[] { ordered.Id, nullable.Id, empty.Id }));
+                Assert.That(comments.Select(comment => comment.Id), Is.EqualTo<Guid[]>([ordered.Id, nullable.Id, empty.Id]), "Payload groups must preserve source order.");
                 Assert.That(comments[0].Replies, Is.EqualTo(originalReplies));
                 Assert.That(comments[1].Quotes, Is.Null);
                 Assert.That(comments[1].Replies, Is.Null);
@@ -540,47 +540,29 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         private static byte[] CreateEmptyEnvelope(string created)
         {
             var groups = QueryGroupProperties();
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
+            using var writer = new MessagePackWriter();
 
             writer.WriteArrayHeader(groups.Length + 1);
-            writer.Write(created);
+            writer.WriteString(created);
 
             foreach (var group in groups)
             {
                 writer.WriteArrayHeader(0);
             }
 
-            writer.Flush();
-
-            return buffer.WrittenMemory.ToArray();
+            return writer.ToArray();
         }
 
         private static PropertyInfo[] QueryGroupProperties()
         {
-            return typeof(Payload).GetProperties(BindingFlags.Instance | BindingFlags.NonPublic)
+            return [.. typeof(Payload).GetProperties(BindingFlags.Instance | BindingFlags.NonPublic)
                 .Where(property => property.PropertyType.IsGenericType && property.PropertyType.GetGenericTypeDefinition() == typeof(List<>))
-                .OrderBy(property => property.Name, StringComparer.Ordinal)
-                .ToArray();
+                .OrderBy(property => property.Name, StringComparer.Ordinal)];
         }
 
-        private static byte[] SerializeDirect(Payload payload)
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
+        private static byte[] SerializeDirect(Payload payload) => MessagePackSerializer.Serialize(payload, SerializerOptions);
 
-            new PayloadMessagePackFormatter().Serialize(ref writer, payload, SerializerOptions);
-            writer.Flush();
-
-            return buffer.WrittenMemory.ToArray();
-        }
-
-        private static void DeserializeDirect(byte[] bytes)
-        {
-            var reader = new MessagePackReader(bytes);
-
-            new PayloadMessagePackFormatter().Deserialize(ref reader, SerializerOptions);
-        }
+        private static void DeserializeDirect(byte[] bytes) => MessagePackSerializer.Deserialize<Payload>(bytes, SerializerOptions);
 
         private static IThing[] CreateTransportItems(bool empty)
         {
@@ -639,20 +621,17 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         private static byte[] CreateInvalidCreatedPayload()
         {
             var groups = QueryGroupProperties();
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
+            using var writer = new MessagePackWriter();
 
             writer.WriteArrayHeader(groups.Length + 1);
-            writer.Write("invalid timestamp");
+            writer.WriteString("invalid timestamp");
 
             foreach (var group in groups)
             {
                 writer.WriteArrayHeader(0);
             }
 
-            writer.Flush();
-
-            return buffer.WrittenMemory.ToArray();
+            return writer.ToArray();
         }
 
         private static byte[] CreateWrongDtoFieldCountPayload()
@@ -661,11 +640,10 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
             Assert.That(groups, Is.Not.Empty);
 
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
+            using var writer = new MessagePackWriter();
 
             writer.WriteArrayHeader(groups.Length + 1);
-            writer.Write(new DateTime(2026, 8, 9, 10, 11, 12, DateTimeKind.Utc).ToString("o", CultureInfo.InvariantCulture));
+            writer.WriteString(new DateTime(2026, 8, 9, 10, 11, 12, DateTimeKind.Utc).ToString("o", CultureInfo.InvariantCulture));
             writer.WriteArrayHeader(1);
             writer.WriteArrayHeader(0);
 
@@ -674,9 +652,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
                 writer.WriteArrayHeader(0);
             }
 
-            writer.Flush();
-
-            return buffer.WrittenMemory.ToArray();
+            return writer.ToArray();
         }
 
         private void AssertAllTransportsReject(byte[] bytes)

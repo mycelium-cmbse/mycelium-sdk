@@ -222,7 +222,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
 
         [TestCase(false)]
         [TestCase(true)]
-        public void Verify_that_uri_scalars_delegate_after_property_specific_null_handling(bool optional)
+        public void VerifyThatUriScalarsDelegateAfterPropertySpecificNullHandling(bool optional)
         {
             var property = CreateUriProperty(optional);
             var expectedSerialization = optional
@@ -233,7 +233,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
                   }
                   else
                   {
-                      UriMessagePackFormatter.Instance.Serialize(ref writer, dto.Location, options);
+                      WriteNested(ref writer, ref state, this.formatterForUri, dto.Location);
                   }
                   """
                 : """
@@ -243,7 +243,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
                   }
                   else
                   {
-                      UriMessagePackFormatter.Instance.Serialize(ref writer, dto.Location, options);
+                      WriteNested(ref writer, ref state, this.formatterForUri, dto.Location);
                   }
                   """;
             var expectedDeserialization = optional
@@ -254,7 +254,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
                   }
                   else
                   {
-                      dto.Location = UriMessagePackFormatter.Instance.Deserialize(ref reader, options);
+                      dto.Location = ReadNested(ref reader, ref state, this.formatterForUri);
                   }
                   """
                 : """
@@ -264,7 +264,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
                   }
                   else
                   {
-                      dto.Location = UriMessagePackFormatter.Instance.Deserialize(ref reader, options);
+                      dto.Location = ReadNested(ref reader, ref state, this.formatterForUri);
                   }
                   """;
 
@@ -276,7 +276,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
         }
 
         [Test]
-        public void Verify_that_uri_lists_retain_framing_and_delegate_non_null_items()
+        public void VerifyThatUriListsRetainFramingAndDelegateNonNullItems()
         {
             var property = CreateUriProperty(false);
             property.UpperValue.Clear();
@@ -299,7 +299,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
                         }
                         else
                         {
-                            UriMessagePackFormatter.Instance.Serialize(ref writer, dto.Location[i], options);
+                            WriteNested(ref writer, ref state, this.formatterForUri, dto.Location[i]);
                         }
                     }
                 }
@@ -311,7 +311,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
                 }
                 else
                 {
-                    var messagePackLocationCount = reader.ReadArrayHeader();
+                    var messagePackLocationCount = reader.ReadArrayHeader(ref state);
                     dto.Location.Clear();
                 <blank>
                     if (dto.Location.Capacity < messagePackLocationCount)
@@ -327,7 +327,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
                         }
                         else
                         {
-                            dto.Location.Add(UriMessagePackFormatter.Instance.Deserialize(ref reader, options));
+                            dto.Location.Add(ReadNested(ref reader, ref state, this.formatterForUri));
                         }
                     }
                 }
@@ -341,7 +341,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
         }
 
         [Test]
-        public void Verify_that_nullable_DateTime_MessagePack_code_handles_null_and_non_null_values()
+        public void VerifyThatNullableDateTimeMessagePackCodeHandlesNullAndNonNullValues()
         {
             var property = new Property
             {
@@ -356,7 +356,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
             var expectedSerialization = """
                 if (dto.OptionalDateTime.HasValue)
                 {
-                    WriteRoundTripDateTime(ref writer, dto.OptionalDateTime.Value);
+                    this.WriteRoundTripDateTime(ref writer, ref state, dto.OptionalDateTime.Value);
                 }
                 else
                 {
@@ -370,7 +370,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
                 }
                 else
                 {
-                    dto.OptionalDateTime = ReadRoundTripDateTime(ref reader, "OptionalDateTime");
+                    dto.OptionalDateTime = this.ReadRoundTripDateTime(ref reader, ref state, "OptionalDateTime");
                 }
                 """;
 
@@ -383,7 +383,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
         }
 
         [Test]
-        public void Verify_that_nullable_enumeration_MessagePack_code_handles_null_and_delegates_non_null_values()
+        public void VerifyThatNullableEnumerationMessagePackCodeHandlesNullAndDelegatesNonNullValues()
         {
             var property = new Property
             {
@@ -398,7 +398,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
             var expectedSerialization = """
                 if (dto.OptionalEnumeration.HasValue)
                 {
-                    OptionalKindMessagePackFormatter.Instance.Serialize(ref writer, dto.OptionalEnumeration.Value, options);
+                    WriteNested(ref writer, ref state, this.formatterForOptionalKind, dto.OptionalEnumeration.Value);
                 }
                 else
                 {
@@ -412,7 +412,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
                 }
                 else
                 {
-                    dto.OptionalEnumeration = OptionalKindMessagePackFormatter.Instance.Deserialize(ref reader, options);
+                    dto.OptionalEnumeration = ReadNested(ref reader, ref state, this.formatterForOptionalKind);
                 }
                 """;
 
@@ -440,7 +440,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
             var expectedSerialization = """
                 if (dto.OptionalUuid.HasValue)
                 {
-                    GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.OptionalUuid.Value, options);
+                    WriteNested(ref writer, ref state, this.formatterForGuid, dto.OptionalUuid.Value);
                 }
                 else
                 {
@@ -454,7 +454,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.HandleBarHelpers
                 }
                 else
                 {
-                    dto.OptionalUuid = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
+                    dto.OptionalUuid = ReadNested(ref reader, ref state, this.formatterForGuid);
                 }
                 """;
 

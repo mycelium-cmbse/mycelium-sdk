@@ -30,7 +30,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         /// <summary>
         /// The mapped C# type name of a dictionary with string keys and values.
         /// </summary>
-        private const string StringDictionaryTypeName = "Dictionary<string,string>";
+        internal const string StringDictionaryTypeName = "Dictionary<string,string>";
 
         /// <summary>
         /// The generated statement that writes a MessagePack nil value.
@@ -392,6 +392,26 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             return builder.ToString();
         }
 
+        /// <summary>Identifies the nested formatter used by a DTO property, or null for a native buffer operation.</summary>
+        /// <param name="property">The modeled property.</param>
+        /// <returns>The C# type resolved during formatter initialization.</returns>
+        internal static string QueryMessagePackFormatterType(IProperty property)
+        {
+            return property.Type switch
+            {
+                IClass => "Guid",
+                IEnumeration enumeration => ReservedCSharpNameMapper.Map(enumeration.Name),
+                IPrimitiveType primitive => primitive.QueryCSharpTypeName() switch
+                {
+                    "Guid" => "Guid",
+                    "Uri" => "Uri",
+                    StringDictionaryTypeName => StringDictionaryTypeName,
+                    _ => null
+                },
+                _ => null
+            };
+        }
+
         /// <summary>
         /// Renders serialization statements for one MessagePack DTO property.
         /// </summary>
@@ -478,7 +498,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             AppendLine(builder, 0, "}");
             AppendLine(builder, 0, "else");
             AppendLine(builder, 0, "{");
-            AppendLine(builder, 1, $"var {countName} = reader.ReadArrayHeader();");
+            AppendLine(builder, 1, $"var {countName} = reader.ReadArrayHeader(ref state);");
             AppendLine(builder, 1, $"{destination}.Clear();");
             AppendLine(builder, 1, string.Empty);
             AppendLine(builder, 1, $"if ({destination}.Capacity < {countName})");
@@ -527,7 +547,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                 {
                     AppendLine(builder, indentationLevel, $"if ({valueExpression}.HasValue)");
                     AppendLine(builder, indentationLevel, "{");
-                    AppendLine(builder, indentationLevel + 1, $"GuidMessagePackFormatter.Instance.Serialize(ref writer, {valueExpression}.Value, options);");
+                    AppendLine(builder, indentationLevel + 1, $"WriteNested(ref writer, ref state, this.formatterForGuid, {valueExpression}.Value);");
                     AppendLine(builder, indentationLevel, "}");
                     AppendLine(builder, indentationLevel, "else");
                     AppendLine(builder, indentationLevel, "{");
@@ -536,7 +556,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                 }
                 else
                 {
-                    AppendLine(builder, indentationLevel, $"GuidMessagePackFormatter.Instance.Serialize(ref writer, {valueExpression}, options);");
+                    AppendLine(builder, indentationLevel, $"WriteNested(ref writer, ref state, this.formatterForGuid, {valueExpression});");
                 }
 
                 return;
@@ -557,9 +577,13 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             switch (property.Type.QueryCSharpTypeName())
             {
                 case "bool":
+                    AppendSerializeNativeValue(builder, valueExpression, nullable, "WriteBoolean", indentationLevel);
+                    break;
                 case "int":
+                    AppendSerializeNativeValue(builder, valueExpression, nullable, "WriteInt32", indentationLevel);
+                    break;
                 case "double":
-                    AppendSerializeNativeValue(builder, valueExpression, nullable, indentationLevel);
+                    AppendSerializeNativeValue(builder, valueExpression, nullable, "WriteDouble", indentationLevel);
                     break;
                 case "DateTime":
                     AppendSerializeRoundTripDateTime(builder, valueExpression, nullable, indentationLevel);
@@ -567,23 +591,23 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                 case StringDictionaryTypeName:
 
                     AppendSerializeReferenceValue(builder, valueExpression, !property.QueryIsEnumerable(), valueDescription,
-                        "StringDictionaryMessagePackFormatter", "Dictionary", indentationLevel);
+                        "formatterForStringDictionary", "Dictionary", indentationLevel);
 
                     break;
                 case "string":
 
                     if (nullable)
                     {
-                        AppendLine(builder, indentationLevel, $"writer.Write({valueExpression});");
+                        AppendLine(builder, indentationLevel, $"WriteNested(ref writer, ref state, this.StringFormatter, {valueExpression});");
                     }
                     else
                     {
-                        AppendLine(builder, indentationLevel, $"WriteRequiredString(ref writer, {valueExpression}, \"{valueDescription}\");");
+                        AppendLine(builder, indentationLevel, $"this.WriteRequiredString(ref writer, ref state, {valueExpression}, \"{valueDescription}\");");
                     }
 
                     break;
                 case "Uri":
-                    AppendSerializeReferenceValue(builder, valueExpression, nullable, valueDescription, "UriMessagePackFormatter", "URI", indentationLevel);
+                    AppendSerializeReferenceValue(builder, valueExpression, nullable, valueDescription, "formatterForUri", "URI", indentationLevel);
                     break;
                 default:
                     throw new InvalidOperationException($"Property '{property.Describe()}' uses unsupported MessagePack primitive '{property.Type.Name}'.");
@@ -612,7 +636,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             if (property.Type is IClass || (property.Type is IPrimitiveType && property.Type.QueryCSharpTypeName() == "Guid"))
             {
                 AppendDeserializeNativeValue(builder, destination, addToCollection, nullable,
-                    "GuidMessagePackFormatter.Instance.Deserialize(ref reader, options)", indentationLevel);
+                    "ReadNested(ref reader, ref state, this.formatterForGuid)", indentationLevel);
 
                 return;
             }
@@ -635,10 +659,10 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                     AppendDeserializeNativeValue(builder, destination, addToCollection, nullable, "reader.ReadBoolean()", indentationLevel);
                     break;
                 case "DateTime":
-                    AppendDeserializeNativeValue(builder, destination, addToCollection, nullable, $"ReadRoundTripDateTime(ref reader, \"{valueDescription}\")", indentationLevel);
+                    AppendDeserializeNativeValue(builder, destination, addToCollection, nullable, $"this.ReadRoundTripDateTime(ref reader, ref state, \"{valueDescription}\")", indentationLevel);
                     break;
                 case StringDictionaryTypeName:
-                    AppendDeserializeReferenceValue(builder, context, !property.QueryIsEnumerable(), "StringDictionaryMessagePackFormatter", "Dictionary");
+                    AppendDeserializeReferenceValue(builder, context, !property.QueryIsEnumerable(), "formatterForStringDictionary", "Dictionary");
 
                     break;
                 case "int":
@@ -650,12 +674,12 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                 case "string":
 
                     AppendAssignment(builder, destination, addToCollection,
-                        nullable ? "reader.ReadString()" : $"ReadRequiredString(ref reader, \"{valueDescription}\")", indentationLevel);
+                        nullable ? "ReadNested(ref reader, ref state, this.StringFormatter)" : $"this.ReadRequiredString(ref reader, ref state, \"{valueDescription}\")", indentationLevel);
 
                     break;
                 case "Uri":
 
-                    AppendDeserializeReferenceValue(builder, context, nullable, "UriMessagePackFormatter", "URI");
+                    AppendDeserializeReferenceValue(builder, context, nullable, "formatterForUri", "URI");
 
                     break;
                 default:
@@ -691,7 +715,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             AppendLine(builder, indentationLevel, "}");
             AppendLine(builder, indentationLevel, "else");
             AppendLine(builder, indentationLevel, "{");
-            AppendLine(builder, indentationLevel + 1, $"{formatterName}.Instance.Serialize(ref writer, {valueExpression}, options);");
+            AppendLine(builder, indentationLevel + 1, $"WriteNested(ref writer, ref state, this.{formatterName}, {valueExpression});");
             AppendLine(builder, indentationLevel, "}");
         }
 
@@ -722,7 +746,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             AppendLine(builder, indentationLevel, "}");
             AppendLine(builder, indentationLevel, "else");
             AppendLine(builder, indentationLevel, "{");
-            AppendAssignment(builder, destination, addToCollection, $"{formatterName}.Instance.Deserialize(ref reader, options)", indentationLevel + 1);
+            AppendAssignment(builder, destination, addToCollection, $"ReadNested(ref reader, ref state, this.{formatterName})", indentationLevel + 1);
             AppendLine(builder, indentationLevel, "}");
         }
 
@@ -747,13 +771,13 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         private static void AppendSerializeEnumeration(StringBuilder builder, IEnumeration enumeration, string valueExpression, bool nullable, int indentationLevel)
         {
             var enumerationName = ReservedCSharpNameMapper.Map(enumeration.Name);
-            var formatterName = $"{enumerationName}MessagePackFormatter.Instance";
+            var formatterName = $"formatterFor{enumerationName.TrimStart('@')}";
 
             if (nullable)
             {
                 AppendLine(builder, indentationLevel, $"if ({valueExpression}.HasValue)");
                 AppendLine(builder, indentationLevel, "{");
-                AppendLine(builder, indentationLevel + 1, $"{formatterName}.Serialize(ref writer, {valueExpression}.Value, options);");
+                AppendLine(builder, indentationLevel + 1, $"WriteNested(ref writer, ref state, this.{formatterName}, {valueExpression}.Value);");
                 AppendLine(builder, indentationLevel, "}");
                 AppendLine(builder, indentationLevel, "else");
                 AppendLine(builder, indentationLevel, "{");
@@ -763,7 +787,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                 return;
             }
 
-            AppendLine(builder, indentationLevel, $"{formatterName}.Serialize(ref writer, {valueExpression}, options);");
+            AppendLine(builder, indentationLevel, $"WriteNested(ref writer, ref state, this.{formatterName}, {valueExpression});");
         }
 
         /// <summary>
@@ -782,7 +806,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         {
             var (destination, addToCollection, nullable, _, _, indentationLevel) = context;
             var enumerationName = ReservedCSharpNameMapper.Map(enumeration.Name);
-            var formatterCall = $"{enumerationName}MessagePackFormatter.Instance.Deserialize(ref reader, options)";
+            var formatterCall = $"ReadNested(ref reader, ref state, this.formatterFor{enumerationName.TrimStart('@')})";
 
             if (nullable)
             {
@@ -820,14 +844,14 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         {
             if (!nullable)
             {
-                AppendLine(builder, indentationLevel, $"WriteRoundTripDateTime(ref writer, {valueExpression});");
+                AppendLine(builder, indentationLevel, $"this.WriteRoundTripDateTime(ref writer, ref state, {valueExpression});");
 
                 return;
             }
 
             AppendLine(builder, indentationLevel, $"if ({valueExpression}.HasValue)");
             AppendLine(builder, indentationLevel, "{");
-            AppendLine(builder, indentationLevel + 1, $"WriteRoundTripDateTime(ref writer, {valueExpression}.Value);");
+            AppendLine(builder, indentationLevel + 1, $"this.WriteRoundTripDateTime(ref writer, ref state, {valueExpression}.Value);");
             AppendLine(builder, indentationLevel, "}");
             AppendLine(builder, indentationLevel, "else");
             AppendLine(builder, indentationLevel, "{");
@@ -847,21 +871,22 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         /// <param name="nullable">
         /// Whether the value may be encoded as <c>nil</c>.
         /// </param>
+        /// <param name="method">The typed MessagePack buffer write method.</param>
         /// <param name="indentationLevel">
         /// The generated indentation level.
         /// </param>
-        private static void AppendSerializeNativeValue(StringBuilder builder, string valueExpression, bool nullable, int indentationLevel)
+        private static void AppendSerializeNativeValue(StringBuilder builder, string valueExpression, bool nullable, string method, int indentationLevel)
         {
             if (!nullable)
             {
-                AppendLine(builder, indentationLevel, $"writer.Write({valueExpression});");
+                AppendLine(builder, indentationLevel, $"writer.{method}({valueExpression});");
 
                 return;
             }
 
             AppendLine(builder, indentationLevel, $"if ({valueExpression}.HasValue)");
             AppendLine(builder, indentationLevel, "{");
-            AppendLine(builder, indentationLevel + 1, $"writer.Write({valueExpression}.Value);");
+            AppendLine(builder, indentationLevel + 1, $"writer.{method}({valueExpression}.Value);");
             AppendLine(builder, indentationLevel, "}");
             AppendLine(builder, indentationLevel, "else");
             AppendLine(builder, indentationLevel, "{");

@@ -17,7 +17,6 @@ namespace Mycelium.SDK.Serializer.MessagePack
     using System.CodeDom.Compiler;
 
     using global::MessagePack;
-    using global::MessagePack.Formatters;
 
     using Mycelium.SDK;
 
@@ -25,14 +24,11 @@ namespace Mycelium.SDK.Serializer.MessagePack
     /// Serializes and deserializes exact lowercase MessagePack values of
     /// <see cref="ReviewStatus" />.
     /// </summary>
+    /// <typeparam name="TWriteBuffer">The MessagePack output buffer.</typeparam>
+    /// <typeparam name="TReadBuffer">The MessagePack input buffer.</typeparam>
     [GeneratedCode("Mycelium.SDK", "latest")]
-    internal sealed class ReviewStatusMessagePackFormatter : MessagePackFormatterBase, IMessagePackFormatter<ReviewStatus>
+    internal sealed partial class ReviewStatusMessagePackFormatter<TWriteBuffer, TReadBuffer> : MessagePackFormatterBase<TWriteBuffer, TReadBuffer>, IMessagePackFormatter<TWriteBuffer, TReadBuffer, ReviewStatus>
     {
-        /// <summary>
-        /// The shared formatter for <see cref="ReviewStatus" /> values.
-        /// </summary>
-        internal static readonly ReviewStatusMessagePackFormatter Instance = new();
-
         /// <summary>
         /// Writes the invariant-lowercase XMI literal of an enumeration value.
         /// </summary>
@@ -42,15 +38,13 @@ namespace Mycelium.SDK.Serializer.MessagePack
         /// <param name="value">
         /// The enumeration value to write.
         /// </param>
-        /// <param name="options">
-        /// The MessagePack serializer options.
-        /// </param>
+        /// <param name="state">The state of the current message.</param>
         /// <exception cref="MessagePackSerializationException">
         /// Thrown when <paramref name="value" /> is not a defined enumeration value.
         /// </exception>
-        public void Serialize(ref MessagePackWriter writer, ReviewStatus value, MessagePackSerializerOptions options)
+        public void Serialize(ref TWriteBuffer writer, ref SerializeState state, ReviewStatus value)
         {
-            writer.Write(value switch
+            WriteNested(ref writer, ref state, this.StringFormatter, value switch
             {
                 ReviewStatus.Draft => "draft",
                 ReviewStatus.Ready => "ready",
@@ -67,20 +61,16 @@ namespace Mycelium.SDK.Serializer.MessagePack
         /// <param name="reader">
         /// The MessagePack reader positioned on the value.
         /// </param>
-        /// <param name="options">
-        /// The MessagePack serializer options.
-        /// </param>
-        /// <returns>
-        /// The corresponding enumeration value.
-        /// </returns>
+        /// <param name="state">The state of the current message.</param>
+        /// <param name="result">The decoded value.</param>
         /// <exception cref="MessagePackSerializationException">
         /// Thrown when the encoded value is not an exact lowercase string of a defined literal.
         /// </exception>
-        public ReviewStatus Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+        public void Deserialize(ref TReadBuffer reader, ref DeserializeState state, ref ReviewStatus result)
         {
-            var value = ReadRequiredString(ref reader, "ReviewStatus");
+            var value = this.ReadRequiredString(ref reader, ref state, "ReviewStatus");
 
-            return value switch
+            result = value switch
             {
                 "draft" => ReviewStatus.Draft,
                 "ready" => ReviewStatus.Ready,

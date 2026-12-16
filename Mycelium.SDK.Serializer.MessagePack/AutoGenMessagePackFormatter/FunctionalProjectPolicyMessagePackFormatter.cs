@@ -17,17 +17,59 @@ namespace Mycelium.SDK.Serializer.MessagePack
     using System.CodeDom.Compiler;
 
     using global::MessagePack;
-    using global::MessagePack.Formatters;
 
     using Mycelium.SDK.DTO;
+    using Mycelium.SDK.Serializer.MessagePack.Helpers;
 
     /// <summary>
     /// Serializes and deserializes an exact
     /// <see cref="FunctionalProjectPolicy" /> DTO using MessagePack.
     /// </summary>
     [GeneratedCode("Mycelium.SDK", "latest")]
-    public sealed partial class FunctionalProjectPolicyMessagePackFormatter : MessagePackFormatterBase, IMessagePackFormatter<FunctionalProjectPolicy>
+    public sealed partial class FunctionalProjectPolicyMessagePackFormatter : MessagePackFormatterBase
     {
+        /// <summary>Writes one DTO at the current position using the SDK wire layout.</summary>
+        /// <param name="writer">The caller-owned writer.</param>
+        /// <param name="dto">The DTO to serialize.</param>
+        /// <param name="options">MessagePack settings, with the SDK resolver used for the DTO.</param>
+        /// <exception cref="ArgumentNullException">The DTO or options are null.</exception>
+        /// <exception cref="ArgumentException">The options require whole-message processing.</exception>
+        /// <exception cref="MessagePackSerializationException">The DTO contains an invalid value or exceeds the depth limit.</exception>
+        public void Serialize(ref MessagePackWriter writer, FunctionalProjectPolicy dto, MessagePackSerializerOptions options)
+        {
+            DataFormatterResolver.WriteDto(ref writer, dto, options);
+        }
+
+        /// <summary>Reads one DTO at the current position, leaving subsequent values unread.</summary>
+        /// <param name="reader">The caller-owned reader.</param>
+        /// <param name="options">MessagePack settings, with the SDK resolver used for the DTO.</param>
+        /// <returns>The decoded DTO.</returns>
+        /// <exception cref="ArgumentNullException">The options are null.</exception>
+        /// <exception cref="ArgumentException">The options require whole-message processing.</exception>
+        /// <exception cref="MessagePackSerializationException">The encoded DTO is invalid or exceeds the depth limit.</exception>
+        public FunctionalProjectPolicy Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+        {
+            return DataFormatterResolver.ReadDto<FunctionalProjectPolicy>(ref reader, options);
+        }
+    }
+
+    /// <summary>Implements the positional wire layout for FunctionalProjectPolicy.</summary>
+    /// <typeparam name="TWriteBuffer">The MessagePack output buffer.</typeparam>
+    /// <typeparam name="TReadBuffer">The MessagePack input buffer.</typeparam>
+    [GeneratedCode("Mycelium.SDK", "latest")]
+    internal sealed partial class FunctionalProjectPolicyMessagePackFormatter<TWriteBuffer, TReadBuffer> : MessagePackFormatterBase<TWriteBuffer, TReadBuffer>, IMessagePackFormatter<TWriteBuffer, TReadBuffer, FunctionalProjectPolicy>
+    {
+        /// <summary>The formatter for Guid values.</summary>
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, Guid> formatterForGuid;
+
+        /// <summary>Resolves the nested formatters once for this buffer pair.</summary>
+        /// <param name="resolver">The resolver that owns this formatter.</param>
+        public override void Initialize(MessagePackFormatterResolver resolver)
+        {
+            base.Initialize(resolver);
+            this.formatterForGuid = resolver.GetFormatter<TWriteBuffer, TReadBuffer, Guid>();
+        }
+
         /// <summary>
         /// Serializes an exact <see cref="FunctionalProjectPolicy" /> DTO.
         /// </summary>
@@ -37,9 +79,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
         /// <param name="dto">
         /// The DTO to serialize.
         /// </param>
-        /// <param name="options">
-        /// The MessagePack serializer options.
-        /// </param>
+        /// <param name="state">The state of the current message.</param>
         /// <exception cref="ArgumentNullException">
         /// Thrown when <paramref name="dto" /> is <see langword="null" />.
         /// </exception>
@@ -47,7 +87,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
         /// Thrown when a DTO property contains a value that is invalid for its approved
         /// MessagePack representation.
         /// </exception>
-        public void Serialize(ref MessagePackWriter writer, FunctionalProjectPolicy dto, MessagePackSerializerOptions options)
+        public void Serialize(ref TWriteBuffer writer, ref SerializeState state, FunctionalProjectPolicy dto)
         {
             if (dto == null)
             {
@@ -56,15 +96,15 @@ namespace Mycelium.SDK.Serializer.MessagePack
 
             writer.WriteArrayHeader(9);
 
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Id, options);
-            writer.Write(dto.AllowAutoNamespaceImport);
-            writer.Write(dto.AllowAutoPublishMode);
-            writer.Write(dto.AllowVersionBranching);
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.CreatedBy, options);
-            WriteRoundTripDateTime(ref writer, dto.CreatedOn);
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.OwningProject, options);
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.UpdatedBy, options);
-            WriteRoundTripDateTime(ref writer, dto.UpdatedOn);
+            WriteNested(ref writer, ref state, this.formatterForGuid, dto.Id);
+            writer.WriteBoolean(dto.AllowAutoNamespaceImport);
+            writer.WriteBoolean(dto.AllowAutoPublishMode);
+            writer.WriteBoolean(dto.AllowVersionBranching);
+            WriteNested(ref writer, ref state, this.formatterForGuid, dto.CreatedBy);
+            this.WriteRoundTripDateTime(ref writer, ref state, dto.CreatedOn);
+            WriteNested(ref writer, ref state, this.formatterForGuid, dto.OwningProject);
+            WriteNested(ref writer, ref state, this.formatterForGuid, dto.UpdatedBy);
+            this.WriteRoundTripDateTime(ref writer, ref state, dto.UpdatedOn);
         }
 
         /// <summary>
@@ -73,52 +113,39 @@ namespace Mycelium.SDK.Serializer.MessagePack
         /// <param name="reader">
         /// The MessagePack reader from which the DTO is deserialized.
         /// </param>
-        /// <param name="options">
-        /// The MessagePack serializer options.
-        /// </param>
-        /// <returns>
-        /// The deserialized DTO.
-        /// </returns>
+        /// <param name="state">The state of the current message.</param>
+        /// <param name="result">The decoded value.</param>
         /// <exception cref="MessagePackSerializationException">
         /// Thrown when the encoded DTO is <c>nil</c>, has an incorrect field count or contains
         /// a value that is invalid for its approved MessagePack representation.
         /// </exception>
-        public FunctionalProjectPolicy Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+        public void Deserialize(ref TReadBuffer reader, ref DeserializeState state, ref FunctionalProjectPolicy result)
         {
             if (reader.TryReadNil())
             {
                 throw new MessagePackSerializationException("FunctionalProjectPolicy may not be nil.");
             }
 
-            options.Security.DepthStep(ref reader);
+            var fieldCount = reader.ReadArrayHeader(ref state);
 
-            try
+            if (fieldCount != 9)
             {
-                var fieldCount = reader.ReadArrayHeader();
-
-                if (fieldCount != 9)
-                {
-                    throw new MessagePackSerializationException($"FunctionalProjectPolicy contains {fieldCount} fields; exactly 9 fields are required.");
-                }
-
-                var dto = new FunctionalProjectPolicy();
-
-                dto.Id = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                dto.AllowAutoNamespaceImport = reader.ReadBoolean();
-                dto.AllowAutoPublishMode = reader.ReadBoolean();
-                dto.AllowVersionBranching = reader.ReadBoolean();
-                dto.CreatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                dto.CreatedOn = ReadRoundTripDateTime(ref reader, "CreatedOn");
-                dto.OwningProject = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                dto.UpdatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                dto.UpdatedOn = ReadRoundTripDateTime(ref reader, "UpdatedOn");
-
-                return dto;
+                throw new MessagePackSerializationException($"FunctionalProjectPolicy contains {fieldCount} fields; exactly 9 fields are required.");
             }
-            finally
-            {
-                reader.Depth--;
-            }
+
+            var dto = new FunctionalProjectPolicy();
+
+            dto.Id = ReadNested(ref reader, ref state, this.formatterForGuid);
+            dto.AllowAutoNamespaceImport = reader.ReadBoolean();
+            dto.AllowAutoPublishMode = reader.ReadBoolean();
+            dto.AllowVersionBranching = reader.ReadBoolean();
+            dto.CreatedBy = ReadNested(ref reader, ref state, this.formatterForGuid);
+            dto.CreatedOn = this.ReadRoundTripDateTime(ref reader, ref state, "CreatedOn");
+            dto.OwningProject = ReadNested(ref reader, ref state, this.formatterForGuid);
+            dto.UpdatedBy = ReadNested(ref reader, ref state, this.formatterForGuid);
+            dto.UpdatedOn = this.ReadRoundTripDateTime(ref reader, ref state, "UpdatedOn");
+
+            result = dto;
         }
     }
 }

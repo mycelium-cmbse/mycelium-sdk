@@ -14,16 +14,18 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
 
     using global::MessagePack;
 
+    using Mycelium.SDK.Serializer.MessagePack.Helpers;
+
     [TestFixture]
     public class GuidMessagePackFormatterTestFixture
     {
         [Test]
-        public void Verify_that_formatter_uses_the_default_dotnet_binary_layout()
+        public void VerifyThatFormatterUsesTheDefaultDotnetBinaryLayout()
         {
             var payload = Serialize(Guid.Parse("00112233-4455-6677-8899-aabbccddeeff"));
-            var reader = new MessagePackReader(payload);
+            using var reader = new MessagePackReader(payload.AsMemory());
 
-            var actual = reader.ReadBytes().Value.ToArray();
+            var actual = reader.ReadBinary();
 
             using (Assert.EnterMultipleScope())
             {
@@ -70,25 +72,11 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
             Assert.That(() => Deserialize(payload), Throws.TypeOf<MessagePackSerializationException>());
         }
 
-        private static byte[] Serialize(Guid value)
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
-
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, value, MessagePackSerializerOptions.Standard);
-            writer.Flush();
-
-            return buffer.WrittenMemory.ToArray();
-        }
+        private static byte[] Serialize(Guid value) => MessagePackSerializer.Serialize(value, DataFormatterResolver.Options);
 
         private static Guid Deserialize(ReadOnlySequence<byte> payload)
         {
-            var reader = new MessagePackReader(payload);
-            var result = GuidMessagePackFormatter.Instance.Deserialize(ref reader, MessagePackSerializerOptions.Standard);
-
-            Assert.That(reader.End, Is.True);
-
-            return result;
+            return MessagePackSerializer.Deserialize<Guid>(payload, DataFormatterResolver.Options);
         }
 
         private sealed class BufferSegment : ReadOnlySequenceSegment<byte>

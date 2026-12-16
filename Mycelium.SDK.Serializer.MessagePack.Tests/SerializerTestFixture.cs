@@ -10,63 +10,113 @@
 namespace Mycelium.SDK.Serializer.MessagePack.Tests
 {
     using System;
-    using System.Buffers;
     using System.Collections.Generic;
     using System.Globalization;
+    using System.Linq;
 
     using global::MessagePack;
 
     using Mycelium.SDK.DTO;
     using Mycelium.SDK.Serializer.MessagePack.Helpers;
 
+    using SerializerFoundation;
+
     [TestFixture]
     public class SerializerTestFixture
     {
-        private static readonly MessagePackSerializerOptions SerializerOptions = MessagePackSerializerOptions.Standard.WithResolver(DataFormatterResolver.Instance);
+        private static readonly MessagePackSerializerOptions SerializerOptions = DataFormatterResolver.Options;
 
         [Test]
-        public void Verify_that_exact_DTO_type_resolution_returns_the_same_cached_formatter()
+        public void VerifyThatMixedPayloadsRetainTheMessagePackV3WireLayout()
         {
-            var first = DataFormatterResolver.Instance.GetFormatter<Comment>();
-            var second = DataFormatterResolver.Instance.GetFormatter<Comment>();
+            var comment = CreateComment();
+            comment.Quotes = null;
+            var payload = PayloadFactory.ToPayload([CreateFunctionalProject(), comment, CreateBranchProtectionRule()]);
+            payload.Created = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+            var bytes = MessagePackSerializer.Serialize(payload, SerializerOptions);
+            const string versionThreePayload = """
+                n7wyMDI2LTAxLTAyVDAzOjA0OjA1LjAwMDAwMDBakZzEEAAAABAAAAAAAAAAAAAAAAHEEAAAABAAAAAAAAAAAAAAAAK8MjAyNi0wMS0wMlQwMzow
+                NDowNS4wMDAwMDAwWpHEEAAAABAAAAAAAAAAAAAAAAPEEAAAABAAAAAAAAAAAAAAAASSrWFkbWluaXN0cmF0b3Kmdmlld2VyAq5Qcm90ZWN0ZWQg
+                bWFpbsQQAAAAEAAAAAAAAAAAAAAAB8PEEAAAABAAAAAAAAAAAAAAAAW8MjAyNi0wMi0wM1QwNDowNTowNi4wMDAwMDAwWpGbxBAAAAAgAAAAAAAA
+                AAAAAAABtFJldmlldyB0aGlzIGVsZW1lbnQuxBAAAAAgAAAAAAAAAAAAAAADvDIwMjYtMDMtMDRUMDU6MDY6MDcuMDAwMDAwMFrEEAAAACAAAAAA
+                AAAAAAAAAALAksQQAAAAIAAAAAAAAAAAAAAABsQQAAAAIAAAAAAAAAAAAAAABaRvcGVuxBAAAAAgAAAAAAAAAAAAAAAHxBAAAAAgAAAAAAAAAAAA
+                AAAIvDIwMjYtMDQtMDVUMDY6MDc6MDguMDAwMDAwMFqR3AASxBAAAAAwAAAAAAAAAAAAAAABkcQQAAAAMAAAAAAAAAAAAAAAA8QQAAAAMAAAAAAA
+                AAAAAAAABLwyMDI2LTA1LTA2VDA3OjA4OjA5LjAwMDAwMDBaqmNvbmN1cnJlbnSRxBAAAAAwAAAAAAAAAAAAAAAFskZ1bmN0aW9uYWwgcHJvamVj
+                dMQQAAAAMAAAAAAAAAAAAAAABpHEEAAAADAAAAAAAAAAAAAAAAekb3Blbq1Qcm9qZWN0IEFscGhhxBAAAAAwAAAAAAAAAAAAAAACxBAAAAAwAAAA
+                AAAAAAAAAAAIkcQQAAAAMAAAAAAAAAAAAAAACYOmei1sYXN0qmxhc3QgdmFsdWWldGhlbWWkZGFya6VUaGVtZaVsaWdodMQQAAAAMAAAAAAAAAAA
+                AAAAELwyMDI2LTA2LTA3VDA4OjA5OjEwLjAwMDAwMDBarG9yZ2FuaXphdGlvbpCQkJCQkJCQkJCQ
+                """;
+            var expected = Convert.FromBase64String(versionThreePayload);
+            var decoded = MessagePackSerializer.Deserialize<Payload>(expected, SerializerOptions);
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(first, Is.TypeOf<CommentMessagePackFormatter>());
+                Assert.That(bytes, Is.EqualTo(expected), "The fixed mixed payload must retain the v3 byte representation.");
+                Assert.That(decoded.Created, Is.EqualTo(payload.Created));
+                Assert.That(decoded.Comment.Single().Quotes, Is.Null);
+                Assert.That(decoded.Comment.Single().Replies, Is.EqualTo(comment.Replies), "The reply identifiers must remain ordered.");
+                Assert.That(decoded.FunctionalProject.Single().SharedPreferences["theme"], Is.EqualTo("dark"));
+                Assert.That(decoded.BranchProtectionRule.Single().MergeAllowedFor, Is.EqualTo(payload.BranchProtectionRule.Single().MergeAllowedFor), "Roles must retain wire order.");
+            }
+        }
+
+        [Test]
+        public void VerifyThatNestedFormattersRespectTheDepthLimitOnWriteAndRead()
+        {
+            var payload = PayloadFactory.ToPayload([CreateComment()]);
+            var bytes = MessagePackSerializer.Serialize(payload, SerializerOptions);
+            var limited = SerializerOptions with { MaxDepth = 1 };
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(() => MessagePackSerializer.Serialize(payload, limited), Throws.TypeOf<MessagePackSerializationException>());
+                Assert.That(() => MessagePackSerializer.Deserialize<Payload>(bytes, limited), Throws.TypeOf<MessagePackSerializationException>());
+            }
+        }
+
+        [Test]
+        public void VerifyThatExactDTOTypeResolutionReturnsTheSameCachedFormatter()
+        {
+            var first = DataFormatterResolver.Instance.GetFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer, Comment>();
+            var second = DataFormatterResolver.Instance.GetFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer, Comment>();
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(first, Is.TypeOf<CommentMessagePackFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer>>());
                 Assert.That(second, Is.SameAs(first));
             }
         }
 
         [Test]
-        public void Verify_that_unsupported_types_are_rejected_without_interface_fallback()
+        public void VerifyThatUnsupportedTypesAreRejectedWithoutInterfaceFallback()
         {
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(() => DataFormatterResolver.Instance.GetFormatter<IComment>(), Throws.TypeOf<NotSupportedException>());
-                Assert.That(() => DataFormatterResolver.Instance.GetFormatter<object>(), Throws.TypeOf<NotSupportedException>());
+                Assert.That(() => DataFormatterResolver.Instance.GetFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer, IComment>(), Throws.TypeOf<NotSupportedException>());
+                Assert.That(() => DataFormatterResolver.Instance.GetFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer, object>(), Throws.TypeOf<NotSupportedException>());
             }
         }
 
         [Test]
-        public void Verify_that_FunctionalProjectPolicy_uses_the_approved_positional_mapping()
+        public void VerifyThatFunctionalProjectPolicyUsesTheApprovedPositionalMapping()
         {
             var dto = CreateFunctionalProjectPolicy();
 
             var payload = MessagePackSerializer.Serialize(dto, SerializerOptions);
 
-            var reader = new MessagePackReader(payload);
+            using var reader = new MessagePackReader(payload.AsMemory());
 
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(reader.ReadArrayHeader(), Is.EqualTo(9));
-                AssertGuid(ref reader, dto.Id);
+                AssertGuid(reader.ReadBinary(), dto.Id);
                 Assert.That(reader.ReadBoolean(), Is.EqualTo(dto.AllowAutoNamespaceImport));
                 Assert.That(reader.ReadBoolean(), Is.EqualTo(dto.AllowAutoPublishMode));
                 Assert.That(reader.ReadBoolean(), Is.EqualTo(dto.AllowVersionBranching));
-                AssertGuid(ref reader, dto.CreatedBy);
+                AssertGuid(reader.ReadBinary(), dto.CreatedBy);
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture)));
-                AssertGuid(ref reader, dto.OwningProject);
-                AssertGuid(ref reader, dto.UpdatedBy);
+                AssertGuid(reader.ReadBinary(), dto.OwningProject);
+                AssertGuid(reader.ReadBinary(), dto.UpdatedBy);
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture)));
                 Assert.That(reader.End, Is.True);
             }
@@ -75,13 +125,13 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         [TestCase(DateTimeKind.Utc)]
         [TestCase(DateTimeKind.Local)]
         [TestCase(DateTimeKind.Unspecified)]
-        public void Verify_that_round_trip_DateTime_strings_preserve_the_value_and_kind(DateTimeKind kind)
+        public void VerifyThatRoundTripDateTimeStringsPreserveTheValueAndKind(DateTimeKind kind)
         {
             var dto = CreateFunctionalProjectPolicy();
             dto.CreatedOn = new DateTime(2026, 1, 2, 3, 4, 5, kind).AddTicks(1234567);
 
             var payload = MessagePackSerializer.Serialize(dto, SerializerOptions);
-            var reader = new MessagePackReader(payload);
+            using var reader = new MessagePackReader(payload.AsMemory());
 
             using (Assert.EnterMultipleScope())
             {
@@ -131,7 +181,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         }
 
         [Test]
-        public void Verify_that_Comment_uses_lowercase_enumeration_nil_and_collection_mappings()
+        public void VerifyThatCommentUsesLowercaseEnumerationNilAndCollectionMappings()
         {
             var dto = CreateComment();
             dto.Quotes = null;
@@ -143,30 +193,30 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
             var payload = MessagePackSerializer.Serialize(dto, SerializerOptions);
 
-            var reader = new MessagePackReader(payload);
+            using var reader = new MessagePackReader(payload.AsMemory());
 
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(reader.ReadArrayHeader(), Is.EqualTo(11));
-                AssertGuid(ref reader, dto.Id);
+                AssertGuid(reader.ReadBinary(), dto.Id);
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.Content));
-                AssertGuid(ref reader, dto.CreatedBy);
+                AssertGuid(reader.ReadBinary(), dto.CreatedBy);
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture)));
-                AssertGuid(ref reader, dto.OwningReview);
+                AssertGuid(reader.ReadBinary(), dto.OwningReview);
                 Assert.That(reader.TryReadNil(), Is.True);
                 Assert.That(reader.ReadArrayHeader(), Is.EqualTo(2));
-                AssertGuid(ref reader, dto.Replies[0]);
-                AssertGuid(ref reader, dto.Replies[1]);
+                AssertGuid(reader.ReadBinary(), dto.Replies[0]);
+                AssertGuid(reader.ReadBinary(), dto.Replies[1]);
                 Assert.That(reader.ReadString(), Is.EqualTo("open"));
-                AssertGuid(ref reader, dto.TargetElementId);
-                AssertGuid(ref reader, dto.UpdatedBy);
+                AssertGuid(reader.ReadBinary(), dto.TargetElementId);
+                AssertGuid(reader.ReadBinary(), dto.UpdatedBy);
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture)));
                 Assert.That(reader.End, Is.True);
             }
         }
 
         [Test]
-        public void Verify_that_BranchProtectionRule_uses_integer_boolean_and_enumeration_collection_mappings()
+        public void VerifyThatBranchProtectionRuleUsesIntegerBooleanAndEnumerationCollectionMappings()
         {
             var dto = CreateBranchProtectionRule();
             dto.DefaultReviewers.Insert(0, Guid.Parse("10000000-0000-0000-0000-000000000006"));
@@ -174,27 +224,27 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
             var payload = MessagePackSerializer.Serialize(dto, SerializerOptions);
 
-            var reader = new MessagePackReader(payload);
+            using var reader = new MessagePackReader(payload.AsMemory());
 
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(dto.DefaultReviewers, Is.EqualTo(expectedReviewers));
                 Assert.That(reader.ReadArrayHeader(), Is.EqualTo(12));
-                AssertGuid(ref reader, dto.Id);
-                AssertGuid(ref reader, dto.CreatedBy);
+                AssertGuid(reader.ReadBinary(), dto.Id);
+                AssertGuid(reader.ReadBinary(), dto.CreatedBy);
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture)));
                 Assert.That(reader.ReadArrayHeader(), Is.EqualTo(dto.DefaultReviewers.Count));
-                AssertGuid(ref reader, expectedReviewers[0]);
-                AssertGuid(ref reader, expectedReviewers[1]);
-                AssertGuid(ref reader, dto.EngineeringBranchId);
+                AssertGuid(reader.ReadBinary(), expectedReviewers[0]);
+                AssertGuid(reader.ReadBinary(), expectedReviewers[1]);
+                AssertGuid(reader.ReadBinary(), dto.EngineeringBranchId);
                 Assert.That(reader.ReadArrayHeader(), Is.EqualTo(dto.MergeAllowedFor.Count));
                 Assert.That(reader.ReadString(), Is.EqualTo("administrator"));
                 Assert.That(reader.ReadString(), Is.EqualTo("viewer"));
                 Assert.That(reader.ReadInt32(), Is.EqualTo(dto.MinimumRequiredApprovals));
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.Name));
-                AssertGuid(ref reader, dto.OwningProject);
+                AssertGuid(reader.ReadBinary(), dto.OwningProject);
                 Assert.That(reader.ReadBoolean(), Is.EqualTo(dto.ReviewRequired));
-                AssertGuid(ref reader, dto.UpdatedBy);
+                AssertGuid(reader.ReadBinary(), dto.UpdatedBy);
                 Assert.That(reader.ReadString(), Is.EqualTo(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture)));
                 Assert.That(reader.End, Is.True);
                 Assert.That(MessagePackSerializer.Deserialize<BranchProtectionRule>(payload, SerializerOptions)?.MergeAllowedFor, Is.EqualTo(dto.MergeAllowedFor));
@@ -202,13 +252,13 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         }
 
         [Test]
-        public void Verify_that_FunctionalProject_dictionary_uses_its_approved_map_position()
+        public void VerifyThatFunctionalProjectDictionaryUsesItsApprovedMapPosition()
         {
             var dto = CreateFunctionalProject();
 
             var payload = MessagePackSerializer.Serialize(dto, SerializerOptions);
 
-            var reader = new MessagePackReader(payload);
+            using var reader = new MessagePackReader(payload.AsMemory());
 
             using (Assert.EnterMultipleScope())
             {
@@ -224,7 +274,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
                 for (var index = 0; index < entryCount; index++)
                 {
-                    entries.Add(reader.ReadString()!, reader.ReadString()!);
+                    entries.Add(reader.ReadString(), reader.ReadString());
                 }
 
                 Assert.That(entryCount, Is.EqualTo(dto.SharedPreferences.Count));
@@ -233,20 +283,20 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         }
 
         [Test]
-        public void Verify_that_Uri_uses_its_original_string_representation()
+        public void VerifyThatUriUsesItsOriginalStringRepresentation()
         {
             var expected = new Uri("../models/item?version=1", UriKind.Relative);
 
-            var payload = MessagePackFormatterProbe.SerializeUri(expected);
+            var payload = MessagePackSerializer.Serialize(expected, SerializerOptions);
 
-            var reader = new MessagePackReader(payload);
+            using var reader = new MessagePackReader(payload.AsMemory());
 
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(reader.ReadString(), Is.EqualTo(expected.OriginalString));
                 Assert.That(reader.End, Is.True);
 
-                var actual = MessagePackFormatterProbe.DeserializeUri(payload);
+                var actual = MessagePackSerializer.Deserialize<Uri>(payload, SerializerOptions);
 
                 Assert.That(actual.OriginalString, Is.EqualTo(expected.OriginalString));
             }
@@ -291,15 +341,15 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         }
 
         [Test]
-        public void Verify_that_null_collection_serializes_as_nil_and_round_trips()
+        public void VerifyThatNullCollectionSerializesAsNilAndRoundTrips()
         {
             var dto = CreateBranchProtectionRule();
-            dto.DefaultReviewers = null!;
-            dto.MergeAllowedFor = null!;
+            dto.DefaultReviewers = null;
+            dto.MergeAllowedFor = null;
 
             var payload = MessagePackSerializer.Serialize(dto, SerializerOptions);
             var actual = MessagePackSerializer.Deserialize<BranchProtectionRule>(payload, SerializerOptions);
-            var reader = new MessagePackReader(payload);
+            using var reader = new MessagePackReader(payload.AsMemory());
 
             using (Assert.EnterMultipleScope())
             {
@@ -330,7 +380,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         }
 
         [Test]
-        public void Verify_that_empty_collections_remain_empty_arrays()
+        public void VerifyThatEmptyCollectionsRemainEmptyArrays()
         {
             var dto = CreateBranchProtectionRule();
             dto.DefaultReviewers.Clear();
@@ -338,7 +388,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
             var payload = MessagePackSerializer.Serialize(dto, SerializerOptions);
             var actual = MessagePackSerializer.Deserialize<BranchProtectionRule>(payload, SerializerOptions);
-            var reader = new MessagePackReader(payload);
+            using var reader = new MessagePackReader(payload.AsMemory());
 
             using (Assert.EnterMultipleScope())
             {
@@ -358,14 +408,14 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         }
 
         [Test]
-        public void Verify_that_null_and_empty_dictionaries_remain_distinct()
+        public void VerifyThatNullAndEmptyDictionariesRemainDistinct()
         {
             var dto = CreateFunctionalProject();
-            dto.SharedPreferences = null!;
+            dto.SharedPreferences = null;
 
             var nullPayload = MessagePackSerializer.Serialize(dto, SerializerOptions);
             var nullResult = MessagePackSerializer.Deserialize<FunctionalProject>(nullPayload, SerializerOptions);
-            var nullReader = new MessagePackReader(nullPayload);
+            using var nullReader = new MessagePackReader(nullPayload.AsMemory());
 
             using (Assert.EnterMultipleScope())
             {
@@ -383,7 +433,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
                 var emptyPayload = MessagePackSerializer.Serialize(dto, SerializerOptions);
                 var emptyResult = MessagePackSerializer.Deserialize<FunctionalProject>(emptyPayload, SerializerOptions);
-                var emptyReader = new MessagePackReader(emptyPayload);
+                using var emptyReader = new MessagePackReader(emptyPayload.AsMemory());
 
                 Assert.That(emptyReader.ReadArrayHeader(), Is.EqualTo(18));
 
@@ -398,11 +448,11 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         }
 
         [Test]
-        public void Verify_that_duplicate_dictionary_keys_are_rejected()
+        public void VerifyThatDuplicateDictionaryKeysAreRejected()
         {
             var payload = CreateDuplicateDictionaryPayload();
 
-            Assert.That(() => MessagePackFormatterProbe.DeserializeStringDictionary(payload), Throws.TypeOf<MessagePackSerializationException>());
+            Assert.That(() => MessagePackSerializer.Deserialize<Dictionary<string, string>>(payload, SerializerOptions), Throws.TypeOf<MessagePackSerializationException>());
         }
 
         [TestCase(10)]
@@ -503,18 +553,9 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
             }
         }
 
-        private static void AssertGuid(ref MessagePackReader reader, Guid expected)
+        private static void AssertGuid(byte[] bytes, Guid expected)
         {
-            var sequence = reader.ReadBytes();
-
-            Assert.That(sequence.HasValue, Is.True, "The Guid value was encoded as nil.");
-
-            if (!sequence.HasValue)
-            {
-                return;
-            }
-
-            var bytes = sequence.Value.ToArray();
+            Assert.That(bytes, Is.Not.Null, "The Guid value was encoded as nil.");
 
             using (Assert.EnterMultipleScope())
             {
@@ -613,7 +654,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         private static byte[] CreateCommentStatusPayload(string commentStatus)
         {
             var payload = MessagePackSerializer.Serialize(CreateComment(), SerializerOptions);
-            var reader = new MessagePackReader(payload);
+            using var reader = new MessagePackReader(payload.AsMemory());
 
             reader.ReadArrayHeader();
 
@@ -622,9 +663,9 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
                 reader.Skip();
             }
 
-            var statusOffset = checked((int)reader.Consumed);
+            var statusOffset = checked((int)reader.BytesConsumed);
             reader.Skip();
-            var statusLength = checked((int)reader.Consumed) - statusOffset;
+            var statusLength = checked((int)reader.BytesConsumed) - statusOffset;
             var encodedStatus = MessagePackSerializer.Serialize(commentStatus);
 
             Assert.That(encodedStatus.Length, Is.EqualTo(statusLength));
@@ -637,16 +678,15 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         private static byte[] CreateFunctionalProjectPolicyPayload(int idByteCount, string createdOn = null, bool nativeCreatedOn = false, bool nilCreatedOn = false)
         {
             var dto = CreateFunctionalProjectPolicy();
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
+            using var writer = new MessagePackWriter();
 
             writer.WriteArrayHeader(9);
             writer.WriteBinHeader(idByteCount);
             writer.WriteRaw(dto.Id.ToByteArray().AsSpan(0, idByteCount));
-            writer.Write(dto.AllowAutoNamespaceImport);
-            writer.Write(dto.AllowAutoPublishMode);
-            writer.Write(dto.AllowVersionBranching);
-            WriteGuid(ref writer, dto.CreatedBy);
+            writer.WriteBoolean(dto.AllowAutoNamespaceImport);
+            writer.WriteBoolean(dto.AllowAutoPublishMode);
+            writer.WriteBoolean(dto.AllowVersionBranching);
+            writer.WriteBinary(dto.CreatedBy.ToByteArray());
 
             if (nilCreatedOn)
             {
@@ -654,31 +694,29 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
             }
             else if (nativeCreatedOn)
             {
-                writer.Write(dto.CreatedOn);
+                writer.WriteTimestamp(dto.CreatedOn);
             }
             else
             {
-                writer.Write(createdOn ?? dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture));
+                writer.WriteString(createdOn ?? dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture));
             }
 
-            WriteGuid(ref writer, dto.OwningProject);
-            WriteGuid(ref writer, dto.UpdatedBy);
-            writer.Write(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture));
-            writer.Flush();
+            writer.WriteBinary(dto.OwningProject.ToByteArray());
+            writer.WriteBinary(dto.UpdatedBy.ToByteArray());
+            writer.WriteString(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture));
 
-            return buffer.WrittenMemory.ToArray();
+            return writer.ToArray();
         }
 
         private static byte[] CreateBranchProtectionRulePayload(bool nilDefaultReviewers)
         {
             var dto = CreateBranchProtectionRule();
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
+            using var writer = new MessagePackWriter();
 
             writer.WriteArrayHeader(12);
-            WriteGuid(ref writer, dto.Id);
-            WriteGuid(ref writer, dto.CreatedBy);
-            writer.Write(dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture));
+            writer.WriteBinary(dto.Id.ToByteArray());
+            writer.WriteBinary(dto.CreatedBy.ToByteArray());
+            writer.WriteString(dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture));
 
             if (nilDefaultReviewers)
             {
@@ -690,44 +728,40 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
 
                 foreach (var reviewer in dto.DefaultReviewers)
                 {
-                    WriteGuid(ref writer, reviewer);
+                    writer.WriteBinary(reviewer.ToByteArray());
                 }
             }
 
-            WriteGuid(ref writer, dto.EngineeringBranchId);
+            writer.WriteBinary(dto.EngineeringBranchId.ToByteArray());
             writer.WriteArrayHeader(dto.MergeAllowedFor.Count);
-            writer.Write("administrator");
-            writer.Write("viewer");
-            writer.Write(dto.MinimumRequiredApprovals);
-            writer.Write(dto.Name);
-            WriteGuid(ref writer, dto.OwningProject);
-            writer.Write(dto.ReviewRequired);
-            WriteGuid(ref writer, dto.UpdatedBy);
-            writer.Write(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture));
-            writer.Flush();
+            writer.WriteString("administrator");
+            writer.WriteString("viewer");
+            writer.WriteInt32(dto.MinimumRequiredApprovals);
+            writer.WriteString(dto.Name);
+            writer.WriteBinary(dto.OwningProject.ToByteArray());
+            writer.WriteBoolean(dto.ReviewRequired);
+            writer.WriteBinary(dto.UpdatedBy.ToByteArray());
+            writer.WriteString(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture));
 
-            return buffer.WrittenMemory.ToArray();
+            return writer.ToArray();
         }
 
         private static byte[] CreateDuplicateDictionaryPayload()
         {
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
+            using var writer = new MessagePackWriter();
 
             writer.WriteMapHeader(2);
-            writer.Write("duplicate");
-            writer.Write("first");
-            writer.Write("duplicate");
-            writer.Write("second");
-            writer.Flush();
+            writer.WriteString("duplicate");
+            writer.WriteString("first");
+            writer.WriteString("duplicate");
+            writer.WriteString("second");
 
-            return buffer.WrittenMemory.ToArray();
+            return writer.ToArray();
         }
 
         private static byte[] CreateIncorrectFieldCountPayload(int fieldCount)
         {
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
+            using var writer = new MessagePackWriter();
 
             writer.WriteArrayHeader(fieldCount);
 
@@ -736,45 +770,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
                 writer.WriteNil();
             }
 
-            writer.Flush();
-
-            return buffer.WrittenMemory.ToArray();
-        }
-
-        private static void WriteGuid(ref MessagePackWriter writer, Guid value)
-        {
-            var bytes = value.ToByteArray();
-
-            writer.WriteBinHeader(bytes.Length);
-            writer.WriteRaw(bytes);
-        }
-
-        private static class MessagePackFormatterProbe
-        {
-            public static byte[] SerializeUri(Uri value)
-            {
-                var buffer = new ArrayBufferWriter<byte>();
-                var writer = new MessagePackWriter(buffer);
-
-                UriMessagePackFormatter.Instance.Serialize(ref writer, value, MessagePackSerializerOptions.Standard);
-                writer.Flush();
-
-                return buffer.WrittenMemory.ToArray();
-            }
-
-            public static Uri DeserializeUri(byte[] payload)
-            {
-                var reader = new MessagePackReader(payload);
-
-                return UriMessagePackFormatter.Instance.Deserialize(ref reader, MessagePackSerializerOptions.Standard);
-            }
-
-            public static Dictionary<string, string> DeserializeStringDictionary(byte[] payload)
-            {
-                var reader = new MessagePackReader(payload);
-
-                return StringDictionaryMessagePackFormatter.Instance.Deserialize(ref reader, MessagePackSerializerOptions.Standard);
-            }
+            return writer.ToArray();
         }
     }
 }

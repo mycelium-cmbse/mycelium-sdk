@@ -17,17 +17,75 @@ namespace Mycelium.SDK.Serializer.MessagePack
     using System.CodeDom.Compiler;
 
     using global::MessagePack;
-    using global::MessagePack.Formatters;
 
     using Mycelium.SDK.DTO;
+    using Mycelium.SDK.Serializer.MessagePack.Helpers;
 
     /// <summary>
     /// Serializes and deserializes an exact
     /// <see cref="FunctionalProject" /> DTO using MessagePack.
     /// </summary>
     [GeneratedCode("Mycelium.SDK", "latest")]
-    public sealed partial class FunctionalProjectMessagePackFormatter : MessagePackFormatterBase, IMessagePackFormatter<FunctionalProject>
+    public sealed partial class FunctionalProjectMessagePackFormatter : MessagePackFormatterBase
     {
+        /// <summary>Writes one DTO at the current position using the SDK wire layout.</summary>
+        /// <param name="writer">The caller-owned writer.</param>
+        /// <param name="dto">The DTO to serialize.</param>
+        /// <param name="options">MessagePack settings, with the SDK resolver used for the DTO.</param>
+        /// <exception cref="ArgumentNullException">The DTO or options are null.</exception>
+        /// <exception cref="ArgumentException">The options require whole-message processing.</exception>
+        /// <exception cref="MessagePackSerializationException">The DTO contains an invalid value or exceeds the depth limit.</exception>
+        public void Serialize(ref MessagePackWriter writer, FunctionalProject dto, MessagePackSerializerOptions options)
+        {
+            DataFormatterResolver.WriteDto(ref writer, dto, options);
+        }
+
+        /// <summary>Reads one DTO at the current position, leaving subsequent values unread.</summary>
+        /// <param name="reader">The caller-owned reader.</param>
+        /// <param name="options">MessagePack settings, with the SDK resolver used for the DTO.</param>
+        /// <returns>The decoded DTO.</returns>
+        /// <exception cref="ArgumentNullException">The options are null.</exception>
+        /// <exception cref="ArgumentException">The options require whole-message processing.</exception>
+        /// <exception cref="MessagePackSerializationException">The encoded DTO is invalid or exceeds the depth limit.</exception>
+        public FunctionalProject Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+        {
+            return DataFormatterResolver.ReadDto<FunctionalProject>(ref reader, options);
+        }
+    }
+
+    /// <summary>Implements the positional wire layout for FunctionalProject.</summary>
+    /// <typeparam name="TWriteBuffer">The MessagePack output buffer.</typeparam>
+    /// <typeparam name="TReadBuffer">The MessagePack input buffer.</typeparam>
+    [GeneratedCode("Mycelium.SDK", "latest")]
+    internal sealed partial class FunctionalProjectMessagePackFormatter<TWriteBuffer, TReadBuffer> : MessagePackFormatterBase<TWriteBuffer, TReadBuffer>, IMessagePackFormatter<TWriteBuffer, TReadBuffer, FunctionalProject>
+    {
+        /// <summary>The formatter for StringDictionary values.</summary>
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, Dictionary<string, string>> formatterForStringDictionary;
+
+        /// <summary>The formatter for Guid values.</summary>
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, Guid> formatterForGuid;
+
+        /// <summary>The formatter for ProjectLifecycleKind values.</summary>
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, ProjectLifecycleKind> formatterForProjectLifecycleKind;
+
+        /// <summary>The formatter for ProjectMode values.</summary>
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, ProjectMode> formatterForProjectMode;
+
+        /// <summary>The formatter for ProjectVisibility values.</summary>
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, ProjectVisibility> formatterForProjectVisibility;
+
+        /// <summary>Resolves the nested formatters once for this buffer pair.</summary>
+        /// <param name="resolver">The resolver that owns this formatter.</param>
+        public override void Initialize(MessagePackFormatterResolver resolver)
+        {
+            base.Initialize(resolver);
+            this.formatterForStringDictionary = resolver.GetFormatter<TWriteBuffer, TReadBuffer, Dictionary<string, string>>();
+            this.formatterForGuid = resolver.GetFormatter<TWriteBuffer, TReadBuffer, Guid>();
+            this.formatterForProjectLifecycleKind = resolver.GetFormatter<TWriteBuffer, TReadBuffer, ProjectLifecycleKind>();
+            this.formatterForProjectMode = resolver.GetFormatter<TWriteBuffer, TReadBuffer, ProjectMode>();
+            this.formatterForProjectVisibility = resolver.GetFormatter<TWriteBuffer, TReadBuffer, ProjectVisibility>();
+        }
+
         /// <summary>
         /// Serializes an exact <see cref="FunctionalProject" /> DTO.
         /// </summary>
@@ -37,9 +95,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
         /// <param name="dto">
         /// The DTO to serialize.
         /// </param>
-        /// <param name="options">
-        /// The MessagePack serializer options.
-        /// </param>
+        /// <param name="state">The state of the current message.</param>
         /// <exception cref="ArgumentNullException">
         /// Thrown when <paramref name="dto" /> is <see langword="null" />.
         /// </exception>
@@ -47,7 +103,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
         /// Thrown when a DTO property contains a value that is invalid for its approved
         /// MessagePack representation.
         /// </exception>
-        public void Serialize(ref MessagePackWriter writer, FunctionalProject dto, MessagePackSerializerOptions options)
+        public void Serialize(ref TWriteBuffer writer, ref SerializeState state, FunctionalProject dto)
         {
             if (dto == null)
             {
@@ -56,7 +112,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
 
             writer.WriteArrayHeader(18);
 
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Id, options);
+            WriteNested(ref writer, ref state, this.formatterForGuid, dto.Id);
             if (dto.BranchRules == null)
             {
                 writer.WriteNil();
@@ -67,12 +123,12 @@ namespace Mycelium.SDK.Serializer.MessagePack
 
                 for (var i = 0; i < dto.BranchRules.Count; i++)
                 {
-                    GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.BranchRules[i], options);
+                    WriteNested(ref writer, ref state, this.formatterForGuid, dto.BranchRules[i]);
                 }
             }
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.CreatedBy, options);
-            WriteRoundTripDateTime(ref writer, dto.CreatedOn);
-            ProjectModeMessagePackFormatter.Instance.Serialize(ref writer, dto.CurrentMode, options);
+            WriteNested(ref writer, ref state, this.formatterForGuid, dto.CreatedBy);
+            this.WriteRoundTripDateTime(ref writer, ref state, dto.CreatedOn);
+            WriteNested(ref writer, ref state, this.formatterForProjectMode, dto.CurrentMode);
             if (dto.Defines == null)
             {
                 writer.WriteNil();
@@ -83,11 +139,11 @@ namespace Mycelium.SDK.Serializer.MessagePack
 
                 for (var i = 0; i < dto.Defines.Count; i++)
                 {
-                    GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Defines[i], options);
+                    WriteNested(ref writer, ref state, this.formatterForGuid, dto.Defines[i]);
                 }
             }
-            WriteRequiredString(ref writer, dto.Description, "Description");
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.EngineeringProjectId, options);
+            this.WriteRequiredString(ref writer, ref state, dto.Description, "Description");
+            WriteNested(ref writer, ref state, this.formatterForGuid, dto.EngineeringProjectId);
             if (dto.Involves == null)
             {
                 writer.WriteNil();
@@ -98,13 +154,13 @@ namespace Mycelium.SDK.Serializer.MessagePack
 
                 for (var i = 0; i < dto.Involves.Count; i++)
                 {
-                    GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Involves[i], options);
+                    WriteNested(ref writer, ref state, this.formatterForGuid, dto.Involves[i]);
                 }
             }
-            ProjectLifecycleKindMessagePackFormatter.Instance.Serialize(ref writer, dto.Lifecycle, options);
-            WriteRequiredString(ref writer, dto.Name, "Name");
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.OwningOrganization, options);
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Policy, options);
+            WriteNested(ref writer, ref state, this.formatterForProjectLifecycleKind, dto.Lifecycle);
+            this.WriteRequiredString(ref writer, ref state, dto.Name, "Name");
+            WriteNested(ref writer, ref state, this.formatterForGuid, dto.OwningOrganization);
+            WriteNested(ref writer, ref state, this.formatterForGuid, dto.Policy);
             if (dto.Reviews == null)
             {
                 writer.WriteNil();
@@ -115,7 +171,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
 
                 for (var i = 0; i < dto.Reviews.Count; i++)
                 {
-                    GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Reviews[i], options);
+                    WriteNested(ref writer, ref state, this.formatterForGuid, dto.Reviews[i]);
                 }
             }
             if (dto.SharedPreferences == null)
@@ -124,11 +180,11 @@ namespace Mycelium.SDK.Serializer.MessagePack
             }
             else
             {
-                StringDictionaryMessagePackFormatter.Instance.Serialize(ref writer, dto.SharedPreferences, options);
+                WriteNested(ref writer, ref state, this.formatterForStringDictionary, dto.SharedPreferences);
             }
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.UpdatedBy, options);
-            WriteRoundTripDateTime(ref writer, dto.UpdatedOn);
-            ProjectVisibilityMessagePackFormatter.Instance.Serialize(ref writer, dto.Visibility, options);
+            WriteNested(ref writer, ref state, this.formatterForGuid, dto.UpdatedBy);
+            this.WriteRoundTripDateTime(ref writer, ref state, dto.UpdatedOn);
+            WriteNested(ref writer, ref state, this.formatterForProjectVisibility, dto.Visibility);
         }
 
         /// <summary>
@@ -137,140 +193,127 @@ namespace Mycelium.SDK.Serializer.MessagePack
         /// <param name="reader">
         /// The MessagePack reader from which the DTO is deserialized.
         /// </param>
-        /// <param name="options">
-        /// The MessagePack serializer options.
-        /// </param>
-        /// <returns>
-        /// The deserialized DTO.
-        /// </returns>
+        /// <param name="state">The state of the current message.</param>
+        /// <param name="result">The decoded value.</param>
         /// <exception cref="MessagePackSerializationException">
         /// Thrown when the encoded DTO is <c>nil</c>, has an incorrect field count or contains
         /// a value that is invalid for its approved MessagePack representation.
         /// </exception>
-        public FunctionalProject Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+        public void Deserialize(ref TReadBuffer reader, ref DeserializeState state, ref FunctionalProject result)
         {
             if (reader.TryReadNil())
             {
                 throw new MessagePackSerializationException("FunctionalProject may not be nil.");
             }
 
-            options.Security.DepthStep(ref reader);
+            var fieldCount = reader.ReadArrayHeader(ref state);
 
-            try
+            if (fieldCount != 18)
             {
-                var fieldCount = reader.ReadArrayHeader();
-
-                if (fieldCount != 18)
-                {
-                    throw new MessagePackSerializationException($"FunctionalProject contains {fieldCount} fields; exactly 18 fields are required.");
-                }
-
-                var dto = new FunctionalProject();
-
-                dto.Id = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                if (reader.TryReadNil())
-                {
-                    dto.BranchRules = null;
-                }
-                else
-                {
-                    var messagePackBranchRulesCount = reader.ReadArrayHeader();
-                    dto.BranchRules.Clear();
-
-                    if (dto.BranchRules.Capacity < messagePackBranchRulesCount)
-                    {
-                        dto.BranchRules.Capacity = messagePackBranchRulesCount;
-                    }
-
-                    for (var i = 0; i < messagePackBranchRulesCount; i++)
-                    {
-                        dto.BranchRules.Add(GuidMessagePackFormatter.Instance.Deserialize(ref reader, options));
-                    }
-                }
-                dto.CreatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                dto.CreatedOn = ReadRoundTripDateTime(ref reader, "CreatedOn");
-                dto.CurrentMode = ProjectModeMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                if (reader.TryReadNil())
-                {
-                    dto.Defines = null;
-                }
-                else
-                {
-                    var messagePackDefinesCount = reader.ReadArrayHeader();
-                    dto.Defines.Clear();
-
-                    if (dto.Defines.Capacity < messagePackDefinesCount)
-                    {
-                        dto.Defines.Capacity = messagePackDefinesCount;
-                    }
-
-                    for (var i = 0; i < messagePackDefinesCount; i++)
-                    {
-                        dto.Defines.Add(GuidMessagePackFormatter.Instance.Deserialize(ref reader, options));
-                    }
-                }
-                dto.Description = ReadRequiredString(ref reader, "Description");
-                dto.EngineeringProjectId = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                if (reader.TryReadNil())
-                {
-                    dto.Involves = null;
-                }
-                else
-                {
-                    var messagePackInvolvesCount = reader.ReadArrayHeader();
-                    dto.Involves.Clear();
-
-                    if (dto.Involves.Capacity < messagePackInvolvesCount)
-                    {
-                        dto.Involves.Capacity = messagePackInvolvesCount;
-                    }
-
-                    for (var i = 0; i < messagePackInvolvesCount; i++)
-                    {
-                        dto.Involves.Add(GuidMessagePackFormatter.Instance.Deserialize(ref reader, options));
-                    }
-                }
-                dto.Lifecycle = ProjectLifecycleKindMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                dto.Name = ReadRequiredString(ref reader, "Name");
-                dto.OwningOrganization = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                dto.Policy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                if (reader.TryReadNil())
-                {
-                    dto.Reviews = null;
-                }
-                else
-                {
-                    var messagePackReviewsCount = reader.ReadArrayHeader();
-                    dto.Reviews.Clear();
-
-                    if (dto.Reviews.Capacity < messagePackReviewsCount)
-                    {
-                        dto.Reviews.Capacity = messagePackReviewsCount;
-                    }
-
-                    for (var i = 0; i < messagePackReviewsCount; i++)
-                    {
-                        dto.Reviews.Add(GuidMessagePackFormatter.Instance.Deserialize(ref reader, options));
-                    }
-                }
-                if (reader.TryReadNil())
-                {
-                    dto.SharedPreferences = null;
-                }
-                else
-                {
-                    dto.SharedPreferences = StringDictionaryMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                }
-                dto.UpdatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                dto.UpdatedOn = ReadRoundTripDateTime(ref reader, "UpdatedOn");
-                dto.Visibility = ProjectVisibilityMessagePackFormatter.Instance.Deserialize(ref reader, options);
-
-                return dto;
+                throw new MessagePackSerializationException($"FunctionalProject contains {fieldCount} fields; exactly 18 fields are required.");
             }
-            finally
+
+            var dto = new FunctionalProject();
+
+            dto.Id = ReadNested(ref reader, ref state, this.formatterForGuid);
+            if (reader.TryReadNil())
             {
-                reader.Depth--;
+                dto.BranchRules = null;
             }
+            else
+            {
+                var messagePackBranchRulesCount = reader.ReadArrayHeader(ref state);
+                dto.BranchRules.Clear();
+
+                if (dto.BranchRules.Capacity < messagePackBranchRulesCount)
+                {
+                    dto.BranchRules.Capacity = messagePackBranchRulesCount;
+                }
+
+                for (var i = 0; i < messagePackBranchRulesCount; i++)
+                {
+                    dto.BranchRules.Add(ReadNested(ref reader, ref state, this.formatterForGuid));
+                }
+            }
+            dto.CreatedBy = ReadNested(ref reader, ref state, this.formatterForGuid);
+            dto.CreatedOn = this.ReadRoundTripDateTime(ref reader, ref state, "CreatedOn");
+            dto.CurrentMode = ReadNested(ref reader, ref state, this.formatterForProjectMode);
+            if (reader.TryReadNil())
+            {
+                dto.Defines = null;
+            }
+            else
+            {
+                var messagePackDefinesCount = reader.ReadArrayHeader(ref state);
+                dto.Defines.Clear();
+
+                if (dto.Defines.Capacity < messagePackDefinesCount)
+                {
+                    dto.Defines.Capacity = messagePackDefinesCount;
+                }
+
+                for (var i = 0; i < messagePackDefinesCount; i++)
+                {
+                    dto.Defines.Add(ReadNested(ref reader, ref state, this.formatterForGuid));
+                }
+            }
+            dto.Description = this.ReadRequiredString(ref reader, ref state, "Description");
+            dto.EngineeringProjectId = ReadNested(ref reader, ref state, this.formatterForGuid);
+            if (reader.TryReadNil())
+            {
+                dto.Involves = null;
+            }
+            else
+            {
+                var messagePackInvolvesCount = reader.ReadArrayHeader(ref state);
+                dto.Involves.Clear();
+
+                if (dto.Involves.Capacity < messagePackInvolvesCount)
+                {
+                    dto.Involves.Capacity = messagePackInvolvesCount;
+                }
+
+                for (var i = 0; i < messagePackInvolvesCount; i++)
+                {
+                    dto.Involves.Add(ReadNested(ref reader, ref state, this.formatterForGuid));
+                }
+            }
+            dto.Lifecycle = ReadNested(ref reader, ref state, this.formatterForProjectLifecycleKind);
+            dto.Name = this.ReadRequiredString(ref reader, ref state, "Name");
+            dto.OwningOrganization = ReadNested(ref reader, ref state, this.formatterForGuid);
+            dto.Policy = ReadNested(ref reader, ref state, this.formatterForGuid);
+            if (reader.TryReadNil())
+            {
+                dto.Reviews = null;
+            }
+            else
+            {
+                var messagePackReviewsCount = reader.ReadArrayHeader(ref state);
+                dto.Reviews.Clear();
+
+                if (dto.Reviews.Capacity < messagePackReviewsCount)
+                {
+                    dto.Reviews.Capacity = messagePackReviewsCount;
+                }
+
+                for (var i = 0; i < messagePackReviewsCount; i++)
+                {
+                    dto.Reviews.Add(ReadNested(ref reader, ref state, this.formatterForGuid));
+                }
+            }
+            if (reader.TryReadNil())
+            {
+                dto.SharedPreferences = null;
+            }
+            else
+            {
+                dto.SharedPreferences = ReadNested(ref reader, ref state, this.formatterForStringDictionary);
+            }
+            dto.UpdatedBy = ReadNested(ref reader, ref state, this.formatterForGuid);
+            dto.UpdatedOn = this.ReadRoundTripDateTime(ref reader, ref state, "UpdatedOn");
+            dto.Visibility = ReadNested(ref reader, ref state, this.formatterForProjectVisibility);
+
+            result = dto;
         }
     }
 }
