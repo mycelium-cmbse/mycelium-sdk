@@ -93,7 +93,7 @@ Fixture classes are named `{SubjectUnderTest}TestFixture` and live in a folder m
 
 **Scope**: this section applies to `Mycelium.SDK.CodeGenerator.Tests` and `Mycelium.SDK.Tests`, which between them verify generated output. A test project covering hand-written code does not need four tiers. But any project that verifies a *generated* artifact should reuse this tiering rather than invent another one.
 
-**`Mycelium.SDK.CodeGenerator.Tests` exists to run generation**, not to unit-test the generator's own internals. A `Query*` predicate or a `Write*` emitter carries no logic worth pinning on its own — its behaviour is already asserted, exactly and in context, by the generated output it produces. Do not add a fixture per extension or per Handlebars helper; add to the golden set instead. **A generator fixture asserts two things and no more: that the batch generates, and that what it generated is byte-for-byte the reviewed goldens.** `PimRepositoryInterfaceGeneratorTestFixture` is the reference shape — generate into the staging directory in `[OneTimeSetUp]`, then one test comparing the manifest as an ordered list and every file as text. No model introspection, and no second fixture re-deriving what the goldens already pin. **Do not add a file-format test** — asserting the byte-order mark, the line endings, the `[GeneratedCode]` marker or the namespace restates what the goldens already compare, and the properties that are not in the goldens are pinned by a constant in `Generator.WriteAsync` rather than by drift. Some fixtures still prove the all-or-nothing preflight, which is a behaviour rather than a format.
+**`Mycelium.SDK.CodeGenerator.Tests` exists to run generation**, not to unit-test the generator's own internals. A `Query*` predicate or a `Write*` emitter carries no logic worth pinning on its own — its behaviour is already asserted, exactly and in context, by the generated output it produces. Do not add a fixture per extension or per Handlebars helper; add to the golden set instead. **A generator fixture asserts two things and no more: that the batch generates, and that what it generated is byte-for-byte the reviewed goldens.** `PimRepositoryInterfaceGeneratorTestFixture` is the reference shape — generate into the staging directory in `[OneTimeSetUp]`, then one test comparing the manifest as an ordered list and every file as text. No model introspection beyond a result the goldens cannot show (§6), such as a count over the whole model when the goldens hold a selection, and no second fixture re-deriving what the goldens already pin. **Do not add a file-format test** — asserting the byte-order mark, the line endings, the `[GeneratedCode]` marker or the namespace restates what the goldens already compare, and the properties that are not in the goldens are pinned by a constant in `Generator.WriteAsync` rather than by drift. Some fixtures also prove the all-or-nothing preflight, which is a behaviour rather than a format.
 
 `GeneratedOutput.QueryRelativeFileNames` is the one place a directory of generated files is turned into a comparable manifest. Call it; do not re-declare it in a fixture.
 
@@ -135,15 +135,13 @@ These fixtures also exercise the **hand-coded POCO partials** as behaviour, not 
 
 A fixture of production code that only proves the happy path is incomplete. Every documented throw needs a test that provokes it, and every guard clause needs a case that trips it — an `<exception>` tag with no corresponding test is an untested contract.
 
-**The code generator is excepted, by review decision:** "The failure path is only for production code, not for the code-generator part." A generator is verified by comparing its output with the reviewed goldens (§5). Its own guards — the null-argument checks and the checks that fail generation on an unusable model — need no negative test, and none is added with a new generator or a new preflight check. A check beyond the goldens is kept only where the goldens cannot show the result, such as a count over the whole model when the goldens hold a selection.
+**The code generator is excepted: its guards and preflight checks need no negative test**, because a generator is verified by comparing its output with the reviewed goldens (§5). A check beyond the goldens is kept only where the goldens cannot show the result.
 
-The generator fixtures written before that decision still hold negative tests, which prove the all-or-nothing guarantee. They are not a pattern for new fixtures:
+These tests prove results the goldens cannot show:
 
 - `VerifyThatBatchGenerationWritesNoFilesWhenModelValidationFails` (DTO/POCO) — corrupts the in-memory model, asserts `InvalidOperationException`, and then asserts the output directory **was never created**.
 - `VerifyThatSingleEnumIdentifierFailureOccursBeforeDestinationCreation` and `VerifyThatBatchPreflightFailureLeavesNoNewOrModifiedOutput` (Enum) — same contract for the enumeration path.
 - `VerifyThatEnumAndLiteralKeywordsAreEscaped` — proves reserved-keyword escaping actually reaches the output.
-
-`UmlRepositoryGeneratorTestFixture` follows the decision: it has no negative test for its null-argument checks or its two subtree checks, and keeps only the golden comparison and the check that every abstract class gets exactly one repository.
 
 ## 7. Determinism
 

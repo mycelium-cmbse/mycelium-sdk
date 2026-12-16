@@ -148,7 +148,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
             SET data = @data - ARRAY['createdBy', 'updatedBy', 'branchRules', 'defines', 'involves', 'owningOrganization', 'policy', 'reviews']
                 || jsonb_build_object('createdOn', data -> 'createdOn', 'updatedOn', fabric.now_utc())
             WHERE id = @id AND class_kind = @class_kind
-            RETURNING (data ->> 'createdOn')::timestamptz, (data ->> 'updatedOn')::timestamptz, (SELECT auditable_thing.created_by FROM fabric.auditable_thing WHERE auditable_thing.id = thing.id);
+            RETURNING (data ->> 'createdOn')::timestamptz, (data ->> 'updatedOn')::timestamptz, (SELECT owner.created_by FROM fabric.auditable_thing AS owner WHERE owner.id = thing.id);
             """;
 
         /// <summary>

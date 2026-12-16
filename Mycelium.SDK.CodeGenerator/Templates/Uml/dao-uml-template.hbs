@@ -194,7 +194,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
             {{ /if }}
             WHERE {{ #SQL.WriteIdentityColumnName }} = @{{ #SQL.WriteIdentityColumnName }} AND {{ #SQL.WriteClassKindColumnName }} = @{{ #SQL.WriteClassKindColumnName }}{{ #if (#Class.QueryManagedValuesStoredOnUpdate this) }}
             {{ #with this as | daoClass | }}
-            RETURNING {{ #each (#Class.QueryManagedValuesStoredOnUpdate daoClass) as | property | }}{{ #unless @first }}, {{ /unless }}{{ #if (#Property.QueryIsAssignedTimestamp property) }}({{ #SQL.WriteDataColumnName }} ->> '{{ #String.LowerCaseFirstLetter property.Name }}')::timestamptz{{ else }}(SELECT {{ #Class.WriteSqlTableName property.Owner }}.{{ #Property.WriteSqlColumnName property }} FROM {{ #SQL.WriteSchemaName }}.{{ #Class.WriteSqlTableName property.Owner }} WHERE {{ #Class.WriteSqlTableName property.Owner }}.{{ #SQL.WriteIdentityColumnName }} = {{ #Class.WriteSqlRootTableName daoClass }}.{{ #SQL.WriteIdentityColumnName }}){{ /if }}{{ /each }}{{ /with }}{{ /if }};
+            RETURNING {{ #each (#Class.QueryManagedValuesStoredOnUpdate daoClass) as | property | }}{{ #unless @first }}, {{ /unless }}{{ #if (#Property.QueryIsAssignedTimestamp property) }}({{ #SQL.WriteDataColumnName }} ->> '{{ #String.LowerCaseFirstLetter property.Name }}')::timestamptz{{ else }}(SELECT owner.{{ #Property.WriteSqlColumnName property }} FROM {{ #SQL.WriteSchemaName }}.{{ #Class.WriteSqlTableName property.Owner }} AS owner WHERE owner.{{ #SQL.WriteIdentityColumnName }} = {{ #Class.WriteSqlRootTableName daoClass }}.{{ #SQL.WriteIdentityColumnName }}){{ /if }}{{ /each }}{{ /with }}{{ /if }};
             """;
 
         /// <summary>
@@ -249,7 +249,11 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         protected override void ApplyStoredManagedValuesOnCreate({{ #Class.WriteDtoInterfaceIdentifier this }} dto, NpgsqlDataReader reader)
         {
             {{ #each (#Class.QueryManagedTimestampsAssignedOnCreate this) as | property | }}
+            {{ #if (#Property.QueryIsNullable property) }}
+            dto.{{ #Property.WritePropertyName property }} = reader.IsDBNull({{ @index }}) ? null : reader.GetFieldValue<DateTime>({{ @index }});
+            {{ else }}
             dto.{{ #Property.WritePropertyName property }} = reader.GetFieldValue<DateTime>({{ @index }});
+            {{ /if }}
             {{ /each }}
         }
         {{ /if }}
@@ -270,9 +274,17 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         {
             {{ #each (#Class.QueryManagedValuesStoredOnUpdate this) as | property | }}
             {{ #if (#Property.QueryIsAssignedTimestamp property) }}
+            {{ #if (#Property.QueryIsNullable property) }}
+            dto.{{ #Property.WritePropertyName property }} = reader.IsDBNull({{ @index }}) ? null : reader.GetFieldValue<DateTime>({{ @index }});
+            {{ else }}
             dto.{{ #Property.WritePropertyName property }} = reader.GetFieldValue<DateTime>({{ @index }});
+            {{ /if }}
+            {{ else }}
+            {{ #if (#Property.QueryIsNullable property) }}
+            dto.{{ #Property.WritePropertyName property }} = reader.IsDBNull({{ @index }}) ? null : reader.GetFieldValue<Guid>({{ @index }});
             {{ else }}
             dto.{{ #Property.WritePropertyName property }} = reader.GetFieldValue<Guid>({{ @index }});
+            {{ /if }}
             {{ /if }}
             {{ /each }}
         }
