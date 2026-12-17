@@ -358,30 +358,6 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
-            /// Determines whether the class is abstract or has at least one subclass among the classes being generated: the rule that makes the
-            /// generated service and DTO validator of the class generic and gives the class a type repository. A subclass is a class of the
-            /// batch whose direct generalizations (<c>QueryGeneralizations</c>) include the class, so that the rule reads only the classes
-            /// being generated, whether or not the model's element cache holds their generalizations.
-            /// </summary>
-            /// <param name="generatedClasses">
-            /// The classes being generated, among which a subclass of the class is looked for.
-            /// </param>
-            /// <returns>
-            /// <see langword="true" /> when the class is abstract or a class among <paramref name="generatedClasses" /> specializes it directly;
-            /// otherwise <see langword="false" />.
-            /// </returns>
-            /// <exception cref="ArgumentNullException">
-            /// Thrown when the class or <paramref name="generatedClasses" /> is <see langword="null" />.
-            /// </exception>
-            public bool QueryIsAbstractOrHasSubclass(IReadOnlyCollection<IClass> generatedClasses)
-            {
-                ArgumentNullException.ThrowIfNull(umlClass);
-                ArgumentNullException.ThrowIfNull(generatedClasses);
-
-                return umlClass.IsAbstract || generatedClasses.Any(generatedClass => generatedClass.QueryGeneralizations().Contains(umlClass));
-            }
-
-            /// <summary>
             /// Queries every SQL reference property of the class and its ancestors, which the DAO keeps out of the stored JSON document.
             /// </summary>
             /// <returns>

@@ -68,8 +68,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         /// The Handlebars environment in which the DTO validator inheritance helpers are registered.
         /// </param>
         /// <param name="classes">
-        /// The complete loaded Fabric class set used to identify abstract classes and concrete parents requiring generic validators, through
-        /// <c>QueryIsAbstractOrHasSubclass</c>.
+        /// The complete loaded Fabric class set used to identify abstract classes and concrete parents requiring generic validators.
         /// </param>
         /// <exception cref="ArgumentNullException">
         /// Thrown when <paramref name="handlebars" /> or <paramref name="classes" /> is <see langword="null" />.
@@ -79,10 +78,12 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             ArgumentNullException.ThrowIfNull(handlebars);
             ArgumentNullException.ThrowIfNull(classes);
 
-            var generatedClasses = classes.ToArray();
+            var genericClasses = classes.Where(umlClass => umlClass.IsAbstract)
+                .Concat(classes.SelectMany(umlClass => umlClass.QueryGeneralizations()))
+                .ToHashSet<IClass>(ReferenceEqualityComparer.Instance);
 
             handlebars.RegisterHelper("Class.QueryIsGenericDtoValidator",
-                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryIsGenericDtoValidator}}").QueryIsAbstractOrHasSubclass(generatedClasses));
+                (_, arguments) => genericClasses.Contains(arguments.QuerySingle<IClass>("{{Class.QueryIsGenericDtoValidator}}")));
 
             handlebars.RegisterHelper("Class.QueryDtoValidatorParent",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryDtoValidatorParent}}").QueryGeneralizations().SingleOrDefault());
@@ -91,7 +92,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             {
                 var umlClass = arguments.QuerySingle<IClass>("{{Class.WriteDtoValidatorBaseClass}}");
                 var parent = umlClass.QueryGeneralizations().SingleOrDefault();
-                var typeArgument = umlClass.QueryIsAbstractOrHasSubclass(generatedClasses) ? "T" : $"Mycelium.SDK.DTO.{QueryGeneratedInterfaceIdentifier(umlClass)}";
+                var typeArgument = genericClasses.Contains(umlClass) ? "T" : $"Mycelium.SDK.DTO.{QueryGeneratedInterfaceIdentifier(umlClass)}";
                 var baseIdentifier = parent == null ? "AbstractValidator" : ReservedCSharpNameMapper.Map($"{parent.Name}Validator");
 
                 writer.WriteSafeString($"{baseIdentifier}<{typeArgument}>");
@@ -100,14 +101,13 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
 
         /// <summary>
         /// Registers the class helpers that place a generated service in the generalization hierarchy of the classes being generated: whether its
-        /// service is generic and the base class it derives from. A class's service is generic when the class is abstract or has subclasses
-        /// (<c>QueryIsAbstractOrHasSubclass</c>).
+        /// service is generic and the base class it derives from. A class's service is generic when the class is abstract or has subclasses.
         /// </summary>
         /// <param name="handlebars">
         /// The Handlebars environment in which the service hierarchy helpers are registered.
         /// </param>
         /// <param name="classes">
-        /// The classes being generated, among which the subclasses of a class are looked for.
+        /// The classes being generated, whose generalizations decide which classes have subclasses.
         /// </param>
         /// <exception cref="ArgumentNullException">
         /// Thrown when <paramref name="handlebars" /> or <paramref name="classes" /> is <see langword="null" />.
@@ -117,16 +117,18 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             ArgumentNullException.ThrowIfNull(handlebars);
             ArgumentNullException.ThrowIfNull(classes);
 
-            var generatedClasses = classes.ToArray();
+            var genericClasses = classes.Where(umlClass => umlClass.IsAbstract)
+                .Concat(classes.SelectMany(umlClass => umlClass.QueryGeneralizations()))
+                .ToHashSet<IClass>(ReferenceEqualityComparer.Instance);
 
             handlebars.RegisterHelper("Class.QueryIsGenericService",
-                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryIsGenericService}}").QueryIsAbstractOrHasSubclass(generatedClasses));
+                (_, arguments) => genericClasses.Contains(arguments.QuerySingle<IClass>("{{Class.QueryIsGenericService}}")));
 
             handlebars.RegisterHelper("Class.WriteServiceBaseClass", (writer, _, arguments) =>
             {
                 var umlClass = arguments.QuerySingle<IClass>("{{Class.WriteServiceBaseClass}}");
                 var parent = umlClass.QueryGeneralizations().SingleOrDefault();
-                var typeArgument = umlClass.QueryIsAbstractOrHasSubclass(generatedClasses) ? "TThing" : QueryGeneratedInterfaceIdentifier(umlClass);
+                var typeArgument = genericClasses.Contains(umlClass) ? "TThing" : QueryGeneratedInterfaceIdentifier(umlClass);
                 var baseIdentifier = parent == null ? "ServiceBase" : ReservedCSharpNameMapper.Map($"{parent.Name}Service");
 
                 writer.WriteSafeString($"{baseIdentifier}<{typeArgument}>");

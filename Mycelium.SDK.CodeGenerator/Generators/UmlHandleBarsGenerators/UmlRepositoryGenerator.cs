@@ -12,14 +12,15 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
     using Mycelium.SDK.CodeGenerator.Extensions;
     using Mycelium.SDK.CodeGenerator.HandleBarHelpers;
 
+    using uml4net.Extensions;
     using uml4net.StructuredClassifiers;
     using uml4net.xmi.Readers;
 
     /// <summary>
     /// Generates one Functional Data repository per Fabric class that has subclasses, an abstract class or a concrete class with at least one
-    /// subclass among the generated classes, which reads the objects of the concrete classes of its subtree through their data access objects,
-    /// and the repository provider that resolves the repository of such a class kind and holds the class kinds of its concrete subtree. A
-    /// concrete class without subclasses is read through its own data access object and gets no repository.
+    /// subclass in the model, which reads the objects of the concrete classes of its subtree through their data access objects, and the
+    /// repository provider that resolves the repository of such a class kind and holds the class kinds of its concrete subtree. A concrete
+    /// class without subclasses is read through its own data access object and gets no repository.
     /// </summary>
     public sealed class UmlRepositoryGenerator : UmlHandleBarsGenerator
     {
@@ -65,7 +66,9 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
 
             var payload = CreateHandlebarsPayload(xmiReaderResult);
 
-            var repositoryClasses = payload.Classes.Where(umlClass => umlClass.QueryIsAbstractOrHasSubclass(payload.Classes)).ToArray();
+            var repositoryClasses = payload.Classes
+                .Where(umlClass => umlClass.IsAbstract || umlClass.QueryAllDescendantSpecializations().Count > 0)
+                .ToArray();
 
             var generatedFiles = repositoryClasses
                 .Select(umlClass => this.RenderRepository(umlClass, payload.Classes))
