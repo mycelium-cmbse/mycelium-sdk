@@ -30,6 +30,11 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
         public const string FunctionalDataPackageName = "Fabric";
 
         /// <summary>
+        /// The exact name of the class of the Fabric package that every stored object specializes.
+        /// </summary>
+        public const string ThingClassName = "Thing";
+
+        /// <summary>
         /// The name of the UML profile, applied in the Fabric export, whose stereotypes carry generation semantics.
         /// </summary>
         public const string MyceliumProfileName = "Mycelium";

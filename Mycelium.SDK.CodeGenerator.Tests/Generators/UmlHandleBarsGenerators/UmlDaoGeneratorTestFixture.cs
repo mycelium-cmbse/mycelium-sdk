@@ -171,39 +171,39 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
         }
 
         [Test]
-        public async Task VerifyThatDaosWithoutManagedTimesReturnNothingFromTheirWrites()
+        public async Task VerifyThatDaosWithoutStoredManagedValuesReturnNothingFromTheirWrites()
         {
-            var untimedModel = GeneratorSetupFixture.ReadFunctionalData();
+            var modelWithoutStoredManagedValues = GeneratorSetupFixture.ReadFunctionalData();
 
-            var concreteClass = GeneratorSetupFixture.QueryFunctionalDataPackage(untimedModel).QueryPackages()
+            var concreteClass = GeneratorSetupFixture.QueryFunctionalDataPackage(modelWithoutStoredManagedValues).QueryPackages()
                 .SelectMany(package => package.PackagedElement.OfType<IClass>())
                 .Where(umlClass => !umlClass.IsAbstract && umlClass.QueryManagedTimestamps().Count > 0)
                 .OrderBy(umlClass => umlClass.Name, StringComparer.Ordinal)
                 .First();
 
-            foreach (var property in concreteClass.QueryManagedTimestamps())
+            foreach (var property in concreteClass.QueryManagedValuesStoredOnUpdate())
             {
                 property.IsDerived = true;
             }
 
-            var outputDirectory = new DirectoryInfo(Path.Combine(TestContext.CurrentContext.TestDirectory, "UML", "_UntimedDao"));
+            var outputDirectory = new DirectoryInfo(Path.Combine(TestContext.CurrentContext.TestDirectory, "UML", "_DaoWithoutStoredManagedValues"));
 
             if (outputDirectory.Exists)
             {
                 outputDirectory.Delete(true);
             }
 
-            await new UmlDaoGenerator().GenerateAsync(untimedModel, outputDirectory);
+            await new UmlDaoGenerator().GenerateAsync(modelWithoutStoredManagedValues, outputDirectory);
 
             var source = await GeneratorSetupFixture.ReadSourceAsync(Path.Combine(outputDirectory.FullName, $"{concreteClass.Name}Dao.cs"));
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(concreteClass.QueryManagedTimestamps(), Is.Empty, $"The class '{concreteClass.Name}' still declares managed times.");
+                Assert.That(concreteClass.QueryManagedValuesStoredOnUpdate(), Is.Empty, $"The class '{concreteClass.Name}' still has stored managed values.");
 
-                Assert.That(source, Does.Not.Contain("RETURNING"), $"The DAO of '{concreteClass.Name}' returns values from a write although it has no managed times.");
+                Assert.That(source, Does.Not.Contain("RETURNING"), $"The DAO of '{concreteClass.Name}' returns values from a write although it has no stored managed values.");
 
-                Assert.That(source, Does.Not.Contain("ApplyManagedTimes"), $"The DAO of '{concreteClass.Name}' applies managed times although it has none.");
+                Assert.That(source, Does.Not.Contain("ApplyStoredManagedValues"), $"The DAO of '{concreteClass.Name}' applies stored managed values although it has none.");
             }
         }
 

@@ -114,7 +114,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         /// Gets the statements that store a new object: the root row with its JSON document without reference members, one row per class from
         /// the root down to this class with the scalar reference columns declared there, and the rows of every link-table collection.
         /// The database assigns the transaction time to the managed date and time values assigned on creation, and the root insert returns them
-        /// for <see cref="ApplyManagedTimesOnCreate" />.
+        /// for <see cref="ApplyStoredManagedValuesOnCreate" />.
         /// </summary>
         protected override string CreateSql => """
             INSERT INTO fabric.thing (id, class_kind, data)
@@ -128,15 +128,15 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
 
         /// <summary>
         /// Gets the statement that replaces the JSON document of one stored object of this class, without its reference members.
-        /// The database assigns the transaction time to the managed date and time values assigned on update, and the stored values of those
-        /// assigned on creation only are kept; the statement returns all of them for <see cref="ApplyManagedTimesOnUpdate" />.
+        /// The database sets each managed date and time value: the transaction time when it is assigned on update, its stored value otherwise.
+        /// The statement returns the stored managed values for <see cref="ApplyStoredManagedValuesOnUpdate" />.
         /// </summary>
         protected override string UpdateDataSql => """
             UPDATE fabric.thing
             SET data = @data - ARRAY['createdBy', 'updatedBy', 'isPartOfOrganizations', 'isPartOfProjects']
                 || jsonb_build_object('createdOn', data -> 'createdOn', 'updatedOn', fabric.now_utc())
             WHERE id = @id AND class_kind = @class_kind
-            RETURNING (data ->> 'createdOn')::timestamptz, (data ->> 'updatedOn')::timestamptz;
+            RETURNING (data ->> 'createdOn')::timestamptz, (data ->> 'updatedOn')::timestamptz, (SELECT owner.created_by FROM fabric.auditable_thing AS owner WHERE owner.id = thing.id);
             """;
 
         /// <summary>
@@ -145,6 +145,20 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         protected override string DeleteSql => """
             DELETE FROM fabric.thing
             WHERE id = @id AND class_kind = @class_kind;
+            """;
+
+        /// <summary>
+        /// Gets the query that reads, for the stored objects of this class among several identifiers, each collection stored through its opposite
+        /// reference, as an array of the identifiers of the objects whose opposite column references the object, ordered by identifier and in the
+        /// order of the read query, and then the identifier of the object as its last column, for <see cref="ApplyOppositeCollections" />.
+        /// </summary>
+        protected override string ReadOppositeCollectionsSql => """
+            SELECT
+                COALESCE((SELECT array_agg(opposite.id ORDER BY opposite.id) FROM fabric.organization_member AS opposite WHERE opposite.model_user = thing.id), '{}'::uuid[]),
+                COALESCE((SELECT array_agg(opposite.id ORDER BY opposite.id) FROM fabric.project_member AS opposite WHERE opposite.model_user = thing.id), '{}'::uuid[]),
+                thing.id
+            FROM fabric.thing
+            WHERE thing.id = ANY(@ids) AND thing.class_kind = @class_kind;
             """;
 
         /// <summary>
@@ -193,15 +207,14 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         /// <param name="reader">
         /// The reader positioned on the row that the create statement returned.
         /// </param>
-        protected override void ApplyManagedTimesOnCreate(IUser dto, NpgsqlDataReader reader)
+        protected override void ApplyStoredManagedValuesOnCreate(IUser dto, NpgsqlDataReader reader)
         {
             dto.CreatedOn = reader.GetFieldValue<DateTime>(0);
             dto.UpdatedOn = reader.GetFieldValue<DateTime>(1);
         }
 
         /// <summary>
-        /// Applies to an updated object the managed date and time values stored by the update, as returned by <see cref="UpdateDataSql" />: the
-        /// transaction time of those assigned on update and the kept value of those assigned on creation only.
+        /// Applies to an updated object the stored managed values, as returned by <see cref="UpdateDataSql" />.
         /// </summary>
         /// <param name="dto">
         /// The object passed in for update, which receives the stored values.
@@ -209,10 +222,28 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
         /// <param name="reader">
         /// The reader positioned on the row that the update statement returned.
         /// </param>
-        protected override void ApplyManagedTimesOnUpdate(IUser dto, NpgsqlDataReader reader)
+        protected override void ApplyStoredManagedValuesOnUpdate(IUser dto, NpgsqlDataReader reader)
         {
             dto.CreatedOn = reader.GetFieldValue<DateTime>(0);
             dto.UpdatedOn = reader.GetFieldValue<DateTime>(1);
+            dto.CreatedBy = reader.GetFieldValue<Guid>(2);
+        }
+
+        /// <summary>
+        /// Applies to a written object each collection stored through its opposite reference, read by position from the columns that precede
+        /// the identifier in the row returned by <see cref="ReadOppositeCollectionsSql" />, so that the object lists what the data store holds
+        /// whatever list it carried.
+        /// </summary>
+        /// <param name="dto">
+        /// The written object, which receives the stored collections.
+        /// </param>
+        /// <param name="reader">
+        /// The reader positioned on the row of <paramref name="dto" /> that the query returned, whose last column is its identifier.
+        /// </param>
+        protected override void ApplyOppositeCollections(IUser dto, NpgsqlDataReader reader)
+        {
+            dto.IsPartOfOrganizations = [.. reader.GetFieldValue<Guid[]>(0)];
+            dto.IsPartOfProjects = [.. reader.GetFieldValue<Guid[]>(1)];
         }
 
         /// <summary>

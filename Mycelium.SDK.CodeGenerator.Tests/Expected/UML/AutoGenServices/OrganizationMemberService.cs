@@ -45,32 +45,27 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         /// <param name="validator">
         /// The validator of the objects of this class.
         /// </param>
-        /// <param name="databaseHandler">
-        /// The handler that opens the transaction of an operation, or joins the transaction already open.
-        /// </param>
-        /// <param name="thingRepository">
-        /// The repository that reads objects of any class and their class kinds.
-        /// </param>
-        /// <param name="thingServiceProvider">
-        /// The provider of the service of each concrete class, to which the objects of a request are dispatched.
-        /// </param>
-        /// <param name="managedValueProvider">
-        /// The provider of the acting user's identifier.
+        /// <param name="thingChangeProcessor">
+        /// The processor that runs the operations of this service that cross classes: their transaction, the dispatch of the objects of a request to
+        /// the service of their class, the containment check and the includes.
         /// </param>
         /// <param name="logger">
         /// The logger that records the operations of this service and their failures.
         /// </param>
         /// <exception cref="ArgumentNullException">
-        /// Thrown when <paramref name="dao" />, <paramref name="validator" />, <paramref name="databaseHandler" />,
-        /// <paramref name="thingRepository" />, <paramref name="thingServiceProvider" />, <paramref name="managedValueProvider" /> or
-        /// <paramref name="logger" /> is <see langword="null" />.
+        /// Thrown when <paramref name="dao" />, <paramref name="validator" />, <paramref name="thingChangeProcessor" /> or <paramref name="logger" />
+        /// is <see langword="null" />.
         /// </exception>
-        public OrganizationMemberService(IDao<IOrganizationMember> dao, IValidator<IOrganizationMember> validator, IDatabaseHandler databaseHandler,
-            IThingRepository thingRepository, IThingServiceProvider thingServiceProvider, IManagedValueProvider managedValueProvider,
+        public OrganizationMemberService(IDao<IOrganizationMember> dao, IValidator<IOrganizationMember> validator, IThingChangeProcessor thingChangeProcessor,
             ILogger<OrganizationMemberService> logger)
-            : base(dao, validator, databaseHandler, thingRepository, thingServiceProvider, managedValueProvider, logger)
+            : base(dao, validator, thingChangeProcessor, logger)
         {
         }
+
+        /// <summary>
+        /// Gets the class kind of the objects this service serves: the modeled name of the concrete class <c>OrganizationMember</c>.
+        /// </summary>
+        protected override string ClassKind => "OrganizationMember";
 
         /// <summary>
         /// Gets a value indicating whether an object of this class must have a composite owner; the model requires one for this class.
@@ -83,17 +78,17 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         /// <param name="thing">
         /// The object whose owner references are collected.
         /// </param>
-        /// <param name="idsByType">
-        /// The identifiers collected so far, grouped by DTO type, to which each identifier is added under the DTO type of its property;
-        /// empty identifiers and absent references are skipped.
+        /// <param name="idsByClassKind">
+        /// The identifiers collected so far, grouped by class kind, to which each identifier is added under the modeled name of the type of its
+        /// property; empty identifiers and absent references are skipped.
         /// </param>
-        protected override void CollectOwnerIds(IOrganizationMember thing, Dictionary<Type, HashSet<Guid>> idsByType)
+        protected override void CollectOwnerIds(IOrganizationMember thing, Dictionary<string, HashSet<Guid>> idsByClassKind)
         {
-            base.CollectOwnerIds(thing, idsByType);
+            base.CollectOwnerIds(thing, idsByClassKind);
 
             if (thing.OwningOrganization != Guid.Empty)
             {
-                idsByType.AddId(typeof(IOrganization), thing.OwningOrganization);
+                idsByClassKind.AddId("Organization", thing.OwningOrganization);
             }
         }
 
@@ -103,17 +98,17 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
         /// <param name="thing">
         /// The object whose references are collected.
         /// </param>
-        /// <param name="idsByType">
-        /// The identifiers collected so far, grouped by DTO type, to which each identifier is added under the DTO type of its property;
-        /// empty identifiers and absent references are skipped.
+        /// <param name="idsByClassKind">
+        /// The identifiers collected so far, grouped by class kind, to which each identifier is added under the modeled name of the type of its
+        /// property; empty identifiers and absent references are skipped.
         /// </param>
-        protected override void CollectReferencedIds(IOrganizationMember thing, Dictionary<Type, HashSet<Guid>> idsByType)
+        protected override void CollectReferencedIds(IOrganizationMember thing, Dictionary<string, HashSet<Guid>> idsByClassKind)
         {
-            base.CollectReferencedIds(thing, idsByType);
+            base.CollectReferencedIds(thing, idsByClassKind);
 
             if (thing.User != Guid.Empty)
             {
-                idsByType.AddId(typeof(IUser), thing.User);
+                idsByClassKind.AddId("User", thing.User);
             }
         }
     }
