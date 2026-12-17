@@ -77,12 +77,12 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         [Test]
         public void VerifyThatExactDTOTypeResolutionReturnsTheSameCachedFormatter()
         {
-            var first = DataFormatterResolver.Instance.GetFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer, Comment>();
-            var second = DataFormatterResolver.Instance.GetFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer, Comment>();
+            var first = DataFormatterResolver.Instance.GetFormatter<CompatibleArrayPoolListWriteBuffer, CompatibleReadOnlySpanReadBuffer, Comment>();
+            var second = DataFormatterResolver.Instance.GetFormatter<CompatibleArrayPoolListWriteBuffer, CompatibleReadOnlySpanReadBuffer, Comment>();
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(first, Is.TypeOf<CommentMessagePackFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer>>());
+                Assert.That(first, Is.TypeOf<CommentMessagePackFormatter<CompatibleArrayPoolListWriteBuffer, CompatibleReadOnlySpanReadBuffer>>());
                 Assert.That(second, Is.SameAs(first));
             }
         }
@@ -92,8 +92,8 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         {
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(() => DataFormatterResolver.Instance.GetFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer, IComment>(), Throws.TypeOf<NotSupportedException>());
-                Assert.That(() => DataFormatterResolver.Instance.GetFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer, object>(), Throws.TypeOf<NotSupportedException>());
+                Assert.That(() => DataFormatterResolver.Instance.GetFormatter<CompatibleArrayPoolListWriteBuffer, CompatibleReadOnlySpanReadBuffer, IComment>(), Throws.TypeOf<NotSupportedException>());
+                Assert.That(() => DataFormatterResolver.Instance.GetFormatter<CompatibleArrayPoolListWriteBuffer, CompatibleReadOnlySpanReadBuffer, object>(), Throws.TypeOf<NotSupportedException>());
             }
         }
 

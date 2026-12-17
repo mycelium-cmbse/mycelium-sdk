@@ -46,12 +46,12 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests
         [Test]
         public void VerifyThatResolverSelectsTheCachedPayloadFormatter()
         {
-            var first = DataFormatterResolver.Instance.GetFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer, Payload>();
-            var second = DataFormatterResolver.Instance.GetFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer, Payload>();
+            var first = DataFormatterResolver.Instance.GetFormatter<CompatibleArrayPoolListWriteBuffer, CompatibleReadOnlySpanReadBuffer, Payload>();
+            var second = DataFormatterResolver.Instance.GetFormatter<CompatibleArrayPoolListWriteBuffer, CompatibleReadOnlySpanReadBuffer, Payload>();
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(first, Is.TypeOf<PayloadMessagePackFormatter<ArrayPoolListWriteBuffer, ReadOnlySpanReadBuffer>>());
+                Assert.That(first, Is.TypeOf<PayloadMessagePackFormatter<CompatibleArrayPoolListWriteBuffer, CompatibleReadOnlySpanReadBuffer>>());
                 Assert.That(second, Is.SameAs(first));
             }
         }

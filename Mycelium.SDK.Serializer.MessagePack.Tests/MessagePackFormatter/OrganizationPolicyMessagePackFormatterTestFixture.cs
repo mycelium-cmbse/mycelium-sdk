@@ -11,6 +11,8 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
 {
     using System;
     using System.Globalization;
+    using System.Reflection;
+    using System.Runtime.Versioning;
 
     using global::MessagePack;
 
@@ -46,7 +48,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
             var expected = CreateOrganizationPolicy();
             var payload = CreatePayload(expected);
             using var reader = new MessagePackReader(payload.AsMemory());
-            var actual = reader.Deserialize<OrganizationPolicy>(DataFormatterResolver.Options);
+            var actual = MessagePackSerializer.Deserialize<OrganizationPolicy>(reader.ReadRaw(), DataFormatterResolver.Options);
 
             Assert.That(actual, Is.Not.Null);
 
@@ -68,6 +70,54 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
                 Assert.That(actual.UpdatedOn, Is.EqualTo(expected.UpdatedOn));
                 Assert.That(reader.End, Is.True);
             }
+        }
+
+        [Test]
+        public void VerifyThatWholeValuesRoundTripEvenWhenRefBuffersAreIncompatible()
+        {
+            var sdk = typeof(Serializer).Assembly.GetCustomAttribute<TargetFrameworkAttribute>().FrameworkName;
+            var messagePack = typeof(MessagePackSerializer).Assembly.GetCustomAttribute<TargetFrameworkAttribute>().FrameworkName;
+            TestContext.Out.WriteLine($"Runtime: {Environment.Version}; SDK serializer: {sdk}; MessagePack: {messagePack}");
+
+            var expected = CreateOrganizationPolicy();
+            var bytes = MessagePackSerializer.Serialize(expected, DataFormatterResolver.Options);
+            var actual = MessagePackSerializer.Deserialize<OrganizationPolicy>(bytes, DataFormatterResolver.Options);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(bytes, Is.EqualTo(CreatePayload(expected)), "Whole-value serialization must preserve the positional layout.");
+                Assert.That(actual, Is.EqualTo(expected).UsingPropertiesComparer());
+            }
+
+            if (sdk == ".NETStandard,Version=v2.1" && messagePack.StartsWith(".NETCoreApp", StringComparison.Ordinal))
+            {
+                using (Assert.EnterMultipleScope())
+                {
+                    Assert.That(() => WriteWithRefBuffer(expected), Throws.TypeOf<InvalidOperationException>().With.Message.Contains("Compatible"));
+                    Assert.That(() => ReadWithRefBuffer(bytes), Throws.TypeOf<InvalidOperationException>().With.Message.Contains("Compatible"));
+                }
+            }
+            else
+            {
+                using (Assert.EnterMultipleScope())
+                {
+                    Assert.That(WriteWithRefBuffer(expected), Is.EqualTo(bytes), "The writer must emit the same array as the whole-value API.");
+                    Assert.That(ReadWithRefBuffer(bytes), Is.EqualTo(expected).UsingPropertiesComparer());
+                }
+            }
+        }
+
+        private static byte[] WriteWithRefBuffer(OrganizationPolicy dto)
+        {
+            using var writer = new MessagePackWriter();
+            writer.Serialize(dto, DataFormatterResolver.Options);
+            return writer.ToArray();
+        }
+
+        private static OrganizationPolicy ReadWithRefBuffer(byte[] bytes)
+        {
+            using var reader = new MessagePackReader(bytes.AsMemory());
+            return reader.Deserialize<OrganizationPolicy>(DataFormatterResolver.Options);
         }
 
         [Test]
