@@ -21,7 +21,11 @@ namespace Mycelium.SDK.REST
     internal sealed class OperationQueue : IAsyncDisposable
     {
         /// <summary>Serializes producers, never the work or its continuations.</summary>
+#if NET9_0_OR_GREATER
+        private readonly Lock admission = new();
+#else
         private readonly object admission = new();
+#endif
 
         /// <summary>Cold operations started only by the reader.</summary>
         private readonly Subject<IObservable<Unit>> pending = new();
