@@ -99,7 +99,7 @@ namespace Mycelium.SDK.REST.Tests
                 using (Assert.EnterMultipleScope())
                 {
                     Assert.That(reloaded.IsError, Is.False);
-                    Assert.That(session.CurrentBranch, Is.Null);
+                    Assert.That(native.CurrentBranch, Is.Null);
                     Assert.That(notifier.LocalHead, Is.EqualTo(head));
                     Assert.That(((Package)original).DeclaredName, Is.EqualTo("Before"));
                 }

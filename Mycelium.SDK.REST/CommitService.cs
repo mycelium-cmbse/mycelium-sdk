@@ -76,12 +76,12 @@ namespace Mycelium.SDK.REST
                 token.ThrowIfCancellationRequested();
 
                 // Retiring the session must not cancel the response to a non-idempotent POST.
-                commit = await context.Client.PostCommitByProjectAsync(projectId, request, branchId, cancellationToken);
+                commit = await context.Client.PostCommitByProjectAsync(projectId, request, branchId, cancellationToken: cancellationToken);
             }, cancellationToken);
 
             if (submitted.IsError)
             {
-                if (submitted.FirstError.Metadata?.TryGetValue(SessionErrors.ExceptionKey, out var cause) == true && cause is PsmApiException rejection
+                if (submitted.FirstError.TryGetException<PsmApiException>(out var rejection)
                     && rejection.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed or HttpStatusCode.UnprocessableEntity)
                 {
                     var message = string.IsNullOrWhiteSpace(rejection.Error?.Description) ? rejection.Message : rejection.Error.Description;

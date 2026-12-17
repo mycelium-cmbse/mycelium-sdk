@@ -35,6 +35,18 @@ namespace Mycelium.SDK.REST
         /// </summary>
         Uri ServerAddress { get; }
 
+        /// <summary>Gets the last synchronized project and commit, or null when no commit is loaded.</summary>
+        (Guid ProjectId, Guid CommitId)? CurrentCommit { get; }
+
+        /// <summary>Runs a mutation on the session reader, publishing each native revision before its call returns.</summary>
+        /// <typeparam name="T">The result of the mutation.</typeparam>
+        /// <param name="mutation">A callback that uses only the supplied context for model work.</param>
+        /// <param name="cancellationToken">The caller's admission and retrieval token.</param>
+        /// <returns>The callback result or a classified session error.</returns>
+        /// <exception cref="ArgumentNullException">The mutation is null.</exception>
+        /// <remarks>Await context operations sequentially. Do not retain the context or wait for other queued work from this callback.</remarks>
+        Task<ErrorOr<T>> MutateAsync<T>(Func<ISessionContext, CancellationToken, Task<ErrorOr<T>>> mutation, CancellationToken cancellationToken = default);
+
         /// <summary>
         /// Opens a connection to a server, replacing any open one, and reads every page of its projects. A failed or cancelled
         /// attempt leaves no connection.
@@ -86,7 +98,6 @@ namespace Mycelium.SDK.REST
         /// <summary>
         /// Retires the connection immediately and schedules native closure after any active model mutation.
         /// </summary>
-        /// <remarks>A queued model session offers IModelSessionService.CloseAsync when completion must be awaited.</remarks>
         void Close();
     }
 }

@@ -25,7 +25,7 @@ namespace Mycelium.SDK.REST
     public sealed class ModelChangeNotifierService : IModelChangeNotifierService
     {
         /// <summary>The session that owns the queue and model.</summary>
-        private readonly IModelSessionService session;
+        private readonly ISessionService session;
 
         /// <summary>Reports failures of individual subscribers.</summary>
         private readonly ILogger<ModelChangeNotifierService> logger;
@@ -37,7 +37,7 @@ namespace Mycelium.SDK.REST
         /// <param name="session">The borrowed model session.</param>
         /// <param name="logger">The subscriber failure logger.</param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
-        public ModelChangeNotifierService(IModelSessionService session, ILogger<ModelChangeNotifierService> logger)
+        public ModelChangeNotifierService(ISessionService session, ILogger<ModelChangeNotifierService> logger)
         {
             this.session = session ?? throw new ArgumentNullException(nameof(session));
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -63,22 +63,38 @@ namespace Mycelium.SDK.REST
         public async Task<ErrorOr<ModelChangeApplication>> ApplyAsync(ModelChangeNotification notification, CancellationToken cancellationToken = default)
         {
             var change = notification ?? throw new ArgumentNullException(nameof(notification));
-            var result = await this.session.ApplyBranchCommitAsync(change.ProjectId, change.BranchId, change.CommitId, change.Parents,
-                () => this.applied?.Invoke(change), cancellationToken).ConfigureAwait(false);
-
-            if (result.IsError)
+            return await this.session.MutateAsync<ModelChangeApplication>(async (context, token) =>
             {
-                return result.Errors;
-            }
+                if (context.CurrentBranch != (change.ProjectId, change.BranchId))
+                {
+                    return SessionErrors.ModelScope;
+                }
 
-            return result.Value switch
-            {
-                CommitApplication.Applied => ModelChangeApplication.Applied,
-                CommitApplication.AlreadyApplied => ModelChangeApplication.AlreadyApplied,
-                CommitApplication.CatchUpRequired => ModelChangeApplication.CatchUpRequired,
-                CommitApplication.Stale => SessionErrors.Stale,
-                _ => SessionErrors.Failed(new InvalidOperationException($"Unexpected commit application result: {result.Value}."))
-            };
+                CommitApplication result;
+                try
+                {
+                    result = await context.ApplyCommit(change.ProjectId, change.BranchId, change.CommitId, change.Parents, token).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
+                {
+                    return SessionErrors.InvalidDelta(exception);
+                }
+
+                switch (result)
+                {
+                    case CommitApplication.Applied:
+                        this.applied?.Invoke(change);
+                        return ModelChangeApplication.Applied;
+                    case CommitApplication.AlreadyApplied:
+                        return ModelChangeApplication.AlreadyApplied;
+                    case CommitApplication.CatchUpRequired:
+                        return ModelChangeApplication.CatchUpRequired;
+                    case CommitApplication.Stale:
+                        return SessionErrors.Stale;
+                    default:
+                        return SessionErrors.Failed(new InvalidOperationException($"Unexpected commit application result: {result}."));
+                }
+            }, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>Isolates one subscriber from the others and from the application result.</summary>

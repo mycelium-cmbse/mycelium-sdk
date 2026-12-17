@@ -22,7 +22,8 @@ namespace Mycelium.SDK.REST
         /// <remarks>
         /// A subscriber exception is logged and delivery continues. Closing the session retires the revision immediately:
         /// later subscribers skip that notification, but the result remains applied.
-        /// Subscribers may read the model; hosts marshal UI work and dispose their subscriptions.
+        /// Subscribers run synchronously on the session reader. They may read the model and enqueue work but must not
+        /// block waiting for queued mutations or disposal. Hosts marshal UI work and dispose their subscriptions.
         /// </remarks>
         IObservable<ModelChangeNotification> Applied { get; }
 

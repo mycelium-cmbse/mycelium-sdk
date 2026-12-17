@@ -13,6 +13,8 @@ namespace Mycelium.SDK.REST
     using System.Collections.Generic;
     using System.Linq;
 
+    using Mycelium.SDK.Library;
+
     /// <summary>Identifies a committed model change without retaining its data-transfer payloads.</summary>
     public sealed class ModelChangeNotification
     {
@@ -37,20 +39,9 @@ namespace Mycelium.SDK.REST
         /// <exception cref="ArgumentException">An identity is empty.</exception>
         public ModelChangeNotification(Guid projectId, Guid branchId, Guid commitId, IEnumerable<Guid> parents)
         {
-            if (projectId == Guid.Empty)
-            {
-                throw new ArgumentException("A project identity is required.", nameof(projectId));
-            }
-
-            if (branchId == Guid.Empty)
-            {
-                throw new ArgumentException("A branch identity is required.", nameof(branchId));
-            }
-
-            if (commitId == Guid.Empty)
-            {
-                throw new ArgumentException("A commit identity is required.", nameof(commitId));
-            }
+            projectId.ThrowIfEmpty(nameof(projectId));
+            branchId.ThrowIfEmpty(nameof(branchId));
+            commitId.ThrowIfEmpty(nameof(commitId));
 
             var parentIds = (parents ?? throw new ArgumentNullException(nameof(parents))).ToArray();
 

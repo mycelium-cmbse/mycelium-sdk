@@ -30,6 +30,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="Mycelium.SDK.REST.Tests"/>
         <ProjectReference Include="..\Mycelium.SDK\Mycelium.SDK.csproj"/>
         <ProjectReference Include="..\Mycelium.SDK.Serializer.Json\Mycelium.SDK.Serializer.Json.csproj"/>
     </ItemGroup>

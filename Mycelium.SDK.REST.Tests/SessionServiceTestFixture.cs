@@ -27,6 +27,7 @@ namespace Mycelium.SDK.REST.Tests
 
     using SysML2.NET.Dal;
     using SysML2.NET.PSM;
+    using SysML2.NET.REST.Exceptions;
     using SysML2.NET.Serializer.Json;
 
     using SySML2.NET.REST;
@@ -100,7 +101,7 @@ namespace Mycelium.SDK.REST.Tests
             this.ExpectProjectPages();
             await this.service.OpenAsync(ServerAddress);
 
-            await this.service.CloseAsync();
+            this.service.Close();
             var projects = await this.service.GetProjectsAsync();
 
             using (Assert.EnterMultipleScope())
@@ -137,6 +138,7 @@ namespace Mycelium.SDK.REST.Tests
         [Test]
         public async Task VerifyThatPagesThatRepeatAreRefused()
         {
+            this.logger.Setup(x => x.IsEnabled(LogLevel.Warning)).Returns(true);
             var requests = 0;
             this.server.When(HttpMethod.Get, ProjectsUri).Respond(_ =>
             {
@@ -151,7 +153,33 @@ namespace Mycelium.SDK.REST.Tests
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(opened.FirstError.Code, Is.EqualTo(SessionErrors.UnavailableCode));
+                Assert.That(opened.FirstError.Metadata[SessionErrors.ExceptionKey], Is.TypeOf<RepeatedPageCursorException>());
                 Assert.That(requests, Is.EqualTo(2));
+                this.VerifyWarning(opened.FirstError);
+            }
+        }
+
+        [Test]
+        public async Task VerifyThatRepeatedPagesAreClassifiedByExceptionTypeRatherThanMessage()
+        {
+            this.ExpectProjectPages();
+            var opened = await this.service.OpenAsync(ServerAddress);
+            Assert.That(opened.IsError, Is.False);
+            this.logger.Setup(x => x.IsEnabled(LogLevel.Warning)).Returns(true);
+            var repeated = new RepeatedPageCursorException("A cursor was seen twice.");
+            var unrelated = new InvalidOperationException("The server linked a page that it already returned.");
+
+            var unavailable = await this.service.ExecuteAsync((_, _) => throw repeated);
+            var failed = await this.service.ExecuteAsync((_, _) => throw unrelated);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(unavailable.FirstError.Code, Is.EqualTo(SessionErrors.UnavailableCode));
+                Assert.That(unavailable.FirstError.Metadata[SessionErrors.ExceptionKey], Is.SameAs(repeated));
+                this.VerifyWarning(unavailable.FirstError);
+                Assert.That(failed.FirstError.Code, Is.EqualTo(SessionErrors.FailedCode));
+                Assert.That(failed.FirstError.Metadata[SessionErrors.ExceptionKey], Is.SameAs(unrelated));
+                this.VerifyWarning(failed.FirstError);
             }
         }
 
@@ -268,7 +296,7 @@ namespace Mycelium.SDK.REST.Tests
         {
             var projectId = Guid.Parse(FirstProjectId);
             var branchesUri = $"{ProjectsUri}/{FirstProjectId}/branches";
-            var beforeOpening = await this.service.ReadAllAsync((context, parameters, token) => context.Client.GetBranchesByProjectAsync(projectId, parameters, token));
+            var beforeOpening = await this.service.ReadAllAsync((context, parameters, token) => context.Client.GetBranchesByProjectAsync(projectId, parameters, cancellationToken: token));
             this.ExpectProjectPages();
             await this.service.OpenAsync(ServerAddress);
             var queryParameters = new QueryParameters { PageSize = 5 };
@@ -276,7 +304,7 @@ namespace Mycelium.SDK.REST.Tests
             this.server.Expect(HttpMethod.Get, branchesUri).WithExactQueryString("page[size]=5").Respond(HttpStatusCode.OK, [nextLink], JsonMediaType, "[]");
             this.server.Expect(HttpMethod.Get, branchesUri).WithQueryString("page[size]", "5").WithQueryString("page[after]", "page-2").Respond(JsonMediaType, "[]");
 
-            var branches = await this.service.ReadAllAsync((context, parameters, token) => context.Client.GetBranchesByProjectAsync(projectId, parameters, token), queryParameters);
+            var branches = await this.service.ReadAllAsync((context, parameters, token) => context.Client.GetBranchesByProjectAsync(projectId, parameters, cancellationToken: token), queryParameters);
 
             using (Assert.EnterMultipleScope())
             {
@@ -318,7 +346,7 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(loaded, Is.EqualTo((project, branch)));
                 Assert.That(application, Is.EqualTo(CommitApplication.Applied));
                 Assert.That(advanced, Is.EqualTo((project, commit)));
-                Assert.That(this.service.CurrentBranch, Is.Null);
+                Assert.That(this.session.CurrentBranch, Is.Null);
                 Assert.That(this.service.CurrentCommit, Is.EqualTo(advanced));
                 this.server.VerifyNoOutstandingExpectation();
             }
@@ -329,7 +357,7 @@ namespace Mycelium.SDK.REST.Tests
         {
             this.ExpectProjectPages();
             await this.service.OpenAsync(ServerAddress);
-            var original = this.service.Client;
+            var original = this.session.Client;
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var calls = 0;
@@ -356,7 +384,7 @@ namespace Mycelium.SDK.REST.Tests
             {
                 Assert.That(reopened.IsError, Is.False);
                 Assert.That(pinned.Client, Is.SameAs(original));
-                Assert.That(this.service.Client, Is.Not.SameAs(original));
+                Assert.That(this.session.Client, Is.Not.SameAs(original));
                 Assert.That(pinned.CurrentBranch, Is.Null);
                 Assert.That(pinned.CurrentCommit, Is.Null);
                 Assert.That(() => pinned.Assembler, Throws.InvalidOperationException);
@@ -433,18 +461,18 @@ namespace Mycelium.SDK.REST.Tests
             native.Setup(session => session.Close());
             var replacement = new Uri("http://localhost/other");
             native.Setup(session => session.Open(replacement, It.IsAny<CancellationToken>())).ReturnsAsync(new PagedResult<SysML2.NET.PSM.DTO.Project>());
-            await using var service = new SessionService(native.Object, this.logger.Object);
-            var first = service.OpenAsync(ServerAddress);
+            await using var sut = new SessionService(native.Object, this.logger.Object);
+            var first = sut.OpenAsync(ServerAddress);
             var retrieval = await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            service.Close();
-            var second = service.OpenAsync(replacement);
+            sut.Close();
+            var second = sut.OpenAsync(replacement);
 
             try
             {
                 using (Assert.EnterMultipleScope())
                 {
                     Assert.That(retrieval.IsCancellationRequested, Is.True);
-                    Assert.That(service.ServerAddress, Is.Null);
+                    Assert.That(sut.ServerAddress, Is.Null);
                     Assert.That(second.IsCompleted, Is.False);
                     native.Verify(session => session.Close(), Times.Never);
                 }
@@ -461,17 +489,17 @@ namespace Mycelium.SDK.REST.Tests
             {
                 Assert.That(retired.FirstError.Code, Is.EqualTo(SessionErrors.ClosedCode));
                 Assert.That(reopened.IsError, Is.False);
-                Assert.That(service.ServerAddress, Is.EqualTo(replacement));
+                Assert.That(sut.ServerAddress, Is.EqualTo(replacement));
                 native.Verify(session => session.Close(), Times.Once);
             }
         }
 
         [Test]
-        public async Task VerifyThatCancelledClosureDoesNotRetireTheConnection()
+        public async Task VerifyThatCancelledMutationDoesNotRetireTheConnection()
         {
             this.ExpectProjectPages();
             await this.service.OpenAsync(ServerAddress);
-            var result = await this.service.CloseAsync(new CancellationToken(true));
+            var result = await this.service.MutateAsync<int>((_, _) => throw new AssertionException("Cancelled work ran."), new CancellationToken(true));
 
             using (Assert.EnterMultipleScope())
             {
@@ -493,6 +521,7 @@ namespace Mycelium.SDK.REST.Tests
             var native = new Mock<ISession>(MockBehavior.Strict);
             native.SetupGet(session => session.Client).Returns(new Mock<IPsmApiClient>(MockBehavior.Strict).Object);
             native.SetupGet(session => session.CurrentBranch).Returns((project, branch));
+            native.SetupGet(session => session.CurrentCommit).Returns(((Guid, Guid)?)null);
             native.Setup(session => session.Open(ServerAddress, It.IsAny<CancellationToken>())).ReturnsAsync(new PagedResult<SysML2.NET.PSM.DTO.Project>());
             native.Setup(session => session.Close());
             native.Setup(session => session.ApplyCommit(project, branch, commit, It.IsAny<IReadOnlyList<Guid>>(), It.IsAny<CancellationToken>()))
@@ -504,13 +533,18 @@ namespace Mycelium.SDK.REST.Tests
                     return CommitApplication.Applied;
                 });
 
-            await using var service = new SessionService(native.Object, this.logger.Object);
-            await service.OpenAsync(ServerAddress);
-            var active = service.ApplyBranchCommitAsync(project, branch, commit, [], () => delivered = true, caller.Token);
+            await using var sut = new SessionService(native.Object, this.logger.Object);
+            await sut.OpenAsync(ServerAddress);
+            var active = sut.MutateAsync<CommitApplication>(async (context, token) =>
+            {
+                var outcome = await context.ApplyCommit(project, branch, commit, [], token);
+                delivered = true;
+                return outcome;
+            }, caller.Token);
             var linked = await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            var waiting = service.ExecuteAsync((context, token) => context.LoadCommit(project, commit, token));
-            service.Close();
-            var closing = service.CloseAsync();
+            var waiting = sut.ExecuteAsync((context, token) => context.LoadCommit(project, commit, token));
+            sut.Close();
+            var closing = sut.DisposeAsync().AsTask();
 
             try
             {
@@ -522,7 +556,7 @@ namespace Mycelium.SDK.REST.Tests
                     Assert.That(linked.IsCancellationRequested, Is.True);
                     Assert.That(skipped.FirstError.Code, Is.EqualTo(SessionErrors.ClosedCode));
                     Assert.That(closing.IsCompleted, Is.False);
-                    Assert.That(service.ServerAddress, Is.Null);
+                    Assert.That(sut.ServerAddress, Is.Null);
                     native.Verify(session => session.Close(), Times.Never);
                 }
             }
@@ -532,12 +566,11 @@ namespace Mycelium.SDK.REST.Tests
             }
 
             var result = await active;
-            var closed = await closing;
+            await closing;
 
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.ClosedCode));
-                Assert.That(closed.IsError, Is.False);
                 native.Verify(session => session.Close(), Times.Once);
                 Assert.That(delivered, Is.False);
                 native.Verify(session => session.LoadCommit(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -545,13 +578,9 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [Test]
-        public async Task VerifyThatBranchApplicationRequiresParentsAndACompletionCallback()
+        public void VerifyThatMutationRequiresACallback()
         {
-            var project = Guid.Parse(FirstProjectId);
-            var branch = Guid.NewGuid();
-            var commit = Guid.NewGuid();
-            await Assert.ThatAsync(() => this.service.ApplyBranchCommitAsync(project, branch, commit, null, () => { }, CancellationToken.None), Throws.ArgumentNullException);
-            await Assert.ThatAsync(() => this.service.ApplyBranchCommitAsync(project, branch, commit, [], null, CancellationToken.None), Throws.ArgumentNullException);
+            Assert.That(() => this.service.MutateAsync<int>(null), Throws.ArgumentNullException);
         }
 
         [Test]
@@ -562,19 +591,170 @@ namespace Mycelium.SDK.REST.Tests
             native.Setup(session => session.Open(ServerAddress, It.IsAny<CancellationToken>())).ReturnsAsync(new PagedResult<SysML2.NET.PSM.DTO.Project>());
             var failure = new InvalidOperationException("Close failed");
             native.Setup(session => session.Close()).Throws(failure);
-            await using var service = new SessionService(native.Object, this.logger.Object);
-            var opened = await service.OpenAsync(ServerAddress);
-            Assert.That(opened.IsError, Is.False);
-
-            var closed = await service.CloseAsync();
+            this.logger.Setup(x => x.IsEnabled(LogLevel.Warning)).Returns(true);
+            var sut = new SessionService(native.Object, this.logger.Object);
+            await using (sut)
+            {
+                var opened = await sut.OpenAsync(ServerAddress);
+                Assert.That(opened.IsError, Is.False);
+                sut.Close();
+            }
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(closed.FirstError.Code, Is.EqualTo(SessionErrors.FailedCode));
-                Assert.That(closed.FirstError.Metadata[SessionErrors.ExceptionKey], Is.SameAs(failure));
-                Assert.That(service.ServerAddress, Is.Null);
+                this.VerifyWarning(SessionErrors.Failed(failure));
+                Assert.That(sut.ServerAddress, Is.Null);
                 native.Verify(session => session.Close(), Times.Once);
             }
+        }
+
+        [Test]
+        public async Task VerifyThatReaderMutationsPublishBeforeReturningAndCannotEscapeTheCallback()
+        {
+            this.ExpectProjectPages();
+            await this.service.OpenAsync(ServerAddress);
+            var project = Guid.Parse(FirstProjectId);
+            var branch = Guid.NewGuid();
+            var commit = Guid.NewGuid();
+            var uri = $"{ProjectsUri}/{project}";
+            this.server.Expect(HttpMethod.Get, $"{uri}/branches/{branch}").Respond(JsonMediaType, $$"""{"@type":"Branch","@id":"{{branch}}","head":null}""");
+            this.server.Expect(HttpMethod.Get, $"{uri}/commits/{commit}/changes").Respond(JsonMediaType, "[]");
+            ISessionContext direct = null;
+            (Guid ProjectId, Guid CommitId)? observed = null;
+            var result = await this.service.MutateAsync<CommitApplication>(async (context, token) =>
+            {
+                direct = context;
+                await context.LoadBranchHead(project, branch, token);
+                var outcome = await context.ApplyCommit(project, branch, commit, [], token);
+                observed = this.service.CurrentCommit;
+                return outcome;
+            }).WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.That(result.IsError, Is.False);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Value, Is.EqualTo(CommitApplication.Applied));
+                Assert.That(observed, Is.EqualTo((project, commit)));
+                Assert.That(direct, Is.Not.InstanceOf<ISession>());
+                Assert.That(this.service, Is.Not.InstanceOf<ISessionContext>());
+            }
+
+            await Assert.ThatAsync(() => direct.LoadBranchHead(project, branch, CancellationToken.None), Throws.InstanceOf<OperationCanceledException>());
+            this.server.VerifyNoOutstandingExpectation();
+        }
+
+        [Test]
+        public async Task VerifyThatReentrantOpeningDuringCancellationSupersedesOnlyThePendingReplacement()
+        {
+            var native = new Mock<ISession>(MockBehavior.Strict);
+            var pending = new Uri("http://localhost/pending");
+            var replacement = new Uri("http://localhost/replacement");
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task<ErrorOr<IReadOnlyList<SysML2.NET.PSM.DTO.Project>>> reopened = null;
+            var order = new List<string>();
+            native.SetupGet(x => x.Client).Returns(Mock.Of<IPsmApiClient>());
+            native.Setup(x => x.Open(ServerAddress, It.IsAny<CancellationToken>())).ReturnsAsync(new PagedResult<SysML2.NET.PSM.DTO.Project>());
+            native.Setup(x => x.Open(replacement, It.IsAny<CancellationToken>())).Callback(() => order.Add("open"))
+                .ReturnsAsync(new PagedResult<SysML2.NET.PSM.DTO.Project>());
+            native.Setup(x => x.Close()).Callback(() => order.Add("close"));
+            await using var sut = new SessionService(native.Object, this.logger.Object);
+            await sut.OpenAsync(ServerAddress);
+            var active = sut.MutateAsync<int>(async (_, token) =>
+            {
+                using var registered = token.Register(() => reopened = sut.OpenAsync(replacement));
+                entered.SetResult();
+                await release.Task;
+                token.ThrowIfCancellationRequested();
+                return 1;
+            });
+
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var superseded = sut.OpenAsync(pending);
+
+            try
+            {
+                var skipped = await superseded.WaitAsync(TimeSpan.FromSeconds(10));
+                Assert.That(skipped.FirstError.Code, Is.EqualTo(SessionErrors.ClosedCode));
+                Assert.That(sut.ServerAddress, Is.Null);
+                native.Verify(x => x.Close(), Times.Never);
+            }
+            finally
+            {
+                release.SetResult();
+            }
+
+            var retired = await active.WaitAsync(TimeSpan.FromSeconds(10));
+            var opened = await reopened.WaitAsync(TimeSpan.FromSeconds(10));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(retired.FirstError.Code, Is.EqualTo(SessionErrors.ClosedCode));
+                Assert.That(opened.IsError, Is.False);
+                Assert.That(sut.ServerAddress, Is.EqualTo(replacement));
+                Assert.That(order, Is.EqualTo<string[]>(["close", "open"]), "A skipped opening must not close the replacement or duplicate cleanup.");
+                native.Verify(x => x.Open(pending, It.IsAny<CancellationToken>()), Times.Never);
+            }
+        }
+
+        [Test]
+        public async Task VerifyThatDirectMutationsCannotOverlapOrOutliveTheirReader()
+        {
+            var native = new Mock<ISession>(MockBehavior.Strict);
+            var project = Guid.NewGuid();
+            var commit = Guid.NewGuid();
+            var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var returned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            native.SetupGet(x => x.Client).Returns(Mock.Of<IPsmApiClient>());
+            native.SetupGet(x => x.CurrentCommit).Returns((project, commit));
+            native.SetupGet(x => x.CurrentBranch).Returns(((Guid, Guid)?)null);
+            native.Setup(x => x.Open(ServerAddress, It.IsAny<CancellationToken>())).ReturnsAsync(new PagedResult<SysML2.NET.PSM.DTO.Project>());
+            native.Setup(x => x.Close());
+            native.Setup(x => x.LoadCommit(project, commit, It.IsAny<CancellationToken>())).Returns((Guid _, Guid _, CancellationToken token) =>
+            {
+                entered.SetResult(token);
+                return release.Task;
+            });
+
+            await using var sut = new SessionService(native.Object, this.logger.Object);
+            await sut.OpenAsync(ServerAddress);
+            Task loading = null;
+            var active = sut.MutateAsync<int>(async (context, token) =>
+            {
+                loading = context.LoadCommit(project, commit, CancellationToken.None);
+                await Assert.ThatAsync(() => context.LoadCommit(project, commit, token), Throws.InvalidOperationException);
+                returned.SetResult();
+                return 1;
+            });
+
+            try
+            {
+                var linked = await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                await returned.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                sut.Close();
+                using (Assert.EnterMultipleScope())
+                {
+                    Assert.That(linked.IsCancellationRequested, Is.True);
+                    Assert.That(active.IsCompleted, Is.False);
+                    native.Verify(x => x.Close(), Times.Never);
+                }
+            }
+            finally
+            {
+                release.SetResult();
+            }
+
+            await Assert.ThatAsync(() => loading, Throws.InstanceOf<OperationCanceledException>());
+            await active.WaitAsync(TimeSpan.FromSeconds(10));
+            native.Verify(x => x.LoadCommit(project, commit, It.IsAny<CancellationToken>()), Times.Once);
+            Assert.That(sut.CurrentCommit, Is.Null);
+        }
+
+        private void VerifyWarning(Error error)
+        {
+            this.logger.Verify(x => x.Log(LogLevel.Warning, It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, _) => state.ToString().Contains(error.Code)),
+                (Exception)error.Metadata[SessionErrors.ExceptionKey], It.IsAny<Func<It.IsAnyType, Exception, string>>()), Times.Once);
         }
 
         private static string Project(string projectId, string name) => $"{{\"@id\":\"{projectId}\",\"@type\":\"Project\",\"alias\":[],\"created\":\"2026-11-14T13:11:08.148Z\",\"defaultBranch\":{{\"@id\":\"{projectId.Substring(0, 35)}b\"}},\"description\":\"A model\",\"name\":\"{name}\"}}";

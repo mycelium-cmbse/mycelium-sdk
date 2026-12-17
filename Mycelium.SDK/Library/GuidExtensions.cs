@@ -15,7 +15,7 @@ namespace Mycelium.SDK.Library
     using System.Text;
 
     /// <summary>
-    /// Extends <see cref="Guid"/> with name-based version 5 UUIDs, as RFC 4122 §4.3 defines them.
+    /// Validates identifiers and creates name-based version 5 UUIDs as defined by RFC 4122 §4.3.
     /// </summary>
     public static class GuidExtensions
     {
@@ -38,6 +38,17 @@ namespace Mycelium.SDK.Library
         /// <param name="namespaceId">The UUID of the name space.</param>
         extension(Guid namespaceId)
         {
+            /// <summary>Rejects an empty identifier.</summary>
+            /// <param name="parameterName">The parameter that supplied the identifier.</param>
+            /// <exception cref="ArgumentException">The identifier is empty.</exception>
+            public void ThrowIfEmpty(string parameterName)
+            {
+                if (namespaceId == Guid.Empty)
+                {
+                    throw new ArgumentException("The identity must not be empty.", parameterName);
+                }
+            }
+
             /// <summary>
             /// Creates the version 5 UUID of a name within this name space.
             /// </summary>

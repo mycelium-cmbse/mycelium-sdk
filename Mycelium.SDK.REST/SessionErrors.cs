@@ -11,8 +11,13 @@ namespace Mycelium.SDK.REST
 {
     using System;
     using System.Collections.Generic;
+    using System.Net.Http;
+    using System.Text.Json;
+    using System.Threading;
 
     using ErrorOr;
+
+    using SysML2.NET.REST.Exceptions;
 
     /// <summary>
     /// The errors that the session and commit services return instead of throwing. An error caused by an exception carries
@@ -20,6 +25,18 @@ namespace Mycelium.SDK.REST
     /// </summary>
     public static class SessionErrors
     {
+        /// <summary>Classifies a session failure, distinguishing caller cancellation from a timeout.</summary>
+        /// <param name="exception">The original failure.</param>
+        /// <param name="cancellationToken">The caller's token.</param>
+        /// <returns>The session error retaining its cause.</returns>
+        public static Error FromException(Exception exception, CancellationToken cancellationToken) => exception switch
+        {
+            OperationCanceledException when cancellationToken.IsCancellationRequested => Cancelled(exception),
+            RepeatedPageCursorException => Unavailable(exception),
+            HttpRequestException or PsmApiException or JsonException or NotSupportedException or OperationCanceledException => Unavailable(exception),
+            _ => Failed(exception)
+        };
+
         /// <summary>
         /// The metadata key of the exception that caused an error.
         /// </summary>

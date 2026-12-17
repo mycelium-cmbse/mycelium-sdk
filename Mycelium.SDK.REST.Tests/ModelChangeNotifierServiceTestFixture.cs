@@ -52,6 +52,7 @@ namespace Mycelium.SDK.REST.Tests
         private Session native;
         private Assembler assembler;
         private SessionService service;
+        private ISessionContext context;
         private ModelChangeNotifierService notifier;
         private Mock<ILogger<ModelChangeNotifierService>> logger;
         private Guid projectId;
@@ -90,6 +91,12 @@ namespace Mycelium.SDK.REST.Tests
             this.notifier = new ModelChangeNotifierService(this.service, this.logger.Object);
             var opened = await this.service.OpenAsync(ServerAddress);
             Assert.That(opened.IsError, Is.False);
+            var captured = await this.service.ExecuteAsync((current, _) =>
+            {
+                this.context = current;
+                return Task.CompletedTask;
+            });
+            Assert.That(captured.IsError, Is.False);
         }
 
         [Test]
@@ -99,7 +106,7 @@ namespace Mycelium.SDK.REST.Tests
             var deletedId = Guid.NewGuid();
             await this.LoadBranchAsync(this.head, [Element(id, "Before"), Element(deletedId, "Delete")]);
             var original = this.assembler.Cache[id].Value;
-            var branch = this.service.ActiveBranch;
+            var branch = this.context.CurrentBranch;
             Assert.That(branch, Is.Not.Null);
             var first = this.Change();
             var second = this.Change(first.CommitId);
@@ -113,7 +120,7 @@ namespace Mycelium.SDK.REST.Tests
                 {
                     Assert.That(this.notifier.LocalHead, Is.EqualTo(change.CommitId));
                     Assert.That(this.native.CurrentCommit, Is.EqualTo(this.service.CurrentCommit));
-                    Assert.That(this.native.CurrentBranch, Is.EqualTo(this.service.CurrentBranch));
+                    Assert.That(this.native.CurrentBranch, Is.EqualTo(this.context.CurrentBranch));
                     Assert.That(this.service.CurrentCommit, Is.EqualTo((this.projectId, change.CommitId)));
                     Assert.That(this.assembler.Cache[id].Value, Is.SameAs(original));
                     Assert.That(((PocoPackage)original).DeclaredName, Is.EqualTo("After"));
@@ -143,9 +150,9 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(next.Value, Is.EqualTo(ModelChangeApplication.Applied));
                 Assert.That(oldDuplicate.Value, Is.EqualTo(ModelChangeApplication.AlreadyApplied));
                 Assert.That(observed, Is.EqualTo<Guid[]>([first.CommitId, second.CommitId]), "Only successfully applied commits are emitted, in order.");
-                Assert.That(this.service.ActiveBranch, Is.SameAs(branch), "Advancing a head must not replace the workspace target.");
-                Assert.That(branch.ProjectId, Is.EqualTo(this.projectId));
-                Assert.That(branch.BranchId, Is.EqualTo(this.branchId));
+                Assert.That(this.context.CurrentBranch, Is.EqualTo(branch), "Advancing a head must not replace the workspace target.");
+                Assert.That(branch.Value.ProjectId, Is.EqualTo(this.projectId));
+                Assert.That(branch.Value.BranchId, Is.EqualTo(this.branchId));
                 Assert.That(this.server.GetMatchCount(this.server.Fallback), Is.Zero);
             }
         }
@@ -178,7 +185,7 @@ namespace Mycelium.SDK.REST.Tests
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(this.service.CurrentBranch, Is.EqualTo((this.projectId, this.branchId)));
+                Assert.That(this.context.CurrentBranch, Is.EqualTo((this.projectId, this.branchId)));
                 Assert.That(this.notifier.LocalHead, Is.Null);
             }
 
@@ -191,13 +198,13 @@ namespace Mycelium.SDK.REST.Tests
                 .WithQueryString("baseCommitId", change.CommitId.ToString()).Respond(HttpStatusCode.NotImplemented);
             this.Elements(this.head, [Element(id, "Historical")]);
 
-            await this.service.LoadCommit(this.projectId, this.head, CancellationToken.None);
+            await this.context.LoadCommit(this.projectId, this.head, CancellationToken.None);
             var detached = await this.notifier.ApplyAsync(this.Change());
 
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(result.Value, Is.EqualTo(ModelChangeApplication.Applied));
-                Assert.That(this.service.ActiveBranch, Is.Null);
+                Assert.That(this.context.CurrentBranch, Is.Null);
                 Assert.That(this.notifier.LocalHead, Is.EqualTo(this.head));
                 Assert.That(detached.FirstError.Code, Is.EqualTo(SessionErrors.ModelScopeCode));
                 Assert.That(this.assembler.Cache.ContainsKey(id), Is.True);
@@ -235,7 +242,7 @@ namespace Mycelium.SDK.REST.Tests
             var version = Version(id, Element(id, "Initial"));
             this.server.Expect(HttpMethod.Get, $"{this.ProjectUri}/commits/{this.head}/diff").WithQueryString("baseCommitId", change.CommitId.ToString())
                 .Respond("application/json", $$"""[{"@type":"DataDifference","compareData":{{version}} }]""");
-            await this.service.LoadBranchHead(this.projectId, this.branchId, CancellationToken.None);
+            await this.context.LoadBranchHead(this.projectId, this.branchId, CancellationToken.None);
 
             using (Assert.EnterMultipleScope())
             {
@@ -356,7 +363,7 @@ namespace Mycelium.SDK.REST.Tests
             var applying = this.notifier.ApplyAsync(change);
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
             var pending = this.notifier.ApplyAsync(this.Change(change.CommitId));
-            var closing = this.service.CloseAsync();
+            this.service.Close();
 
             try
             {
@@ -366,9 +373,9 @@ namespace Mycelium.SDK.REST.Tests
                 {
                     Assert.That(skipped.FirstError.Code, Is.EqualTo(SessionErrors.ClosedCode));
                     Assert.That(this.service.ServerAddress, Is.Null);
-                    Assert.That(this.service.Client, Is.Null);
+                    Assert.That(this.service.State.Context, Is.Null);
                     Assert.That(this.notifier.LocalHead, Is.Null);
-                    Assert.That(this.service.ActiveBranch, Is.Null);
+                    Assert.That(this.context.CurrentBranch, Is.Null);
                 }
             }
             finally
@@ -378,7 +385,6 @@ namespace Mycelium.SDK.REST.Tests
 
             var reopening = reconnect ? this.service.OpenAsync(ServerAddress) : null;
             var result = await applying;
-            var closed = await closing;
 
             if (reopening != null)
             {
@@ -386,11 +392,14 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(reopened.IsError, Is.False);
                 await this.LoadBranchAsync(this.head);
             }
+            else
+            {
+                await this.service.DisposeAsync();
+            }
 
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.ClosedCode));
-                Assert.That(closed.IsError, Is.False);
                 Assert.That(this.notifier.LocalHead, Is.EqualTo(reconnect ? this.head : (Guid?)null));
                 Assert.That(emissions, Is.Zero);
                 Assert.That(this.assembler.Cache, Is.Empty);
@@ -513,7 +522,7 @@ namespace Mycelium.SDK.REST.Tests
             using var later = this.notifier.Applied.Subscribe(_ => laterEmissions++);
 
             var result = await this.notifier.ApplyAsync(change);
-            await this.service.CloseAsync();
+            await this.service.DisposeAsync();
             Assert.That(result.IsError, Is.False);
 
             using (Assert.EnterMultipleScope())
@@ -564,9 +573,9 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(this.native.CurrentCommit, Is.Null);
                 Assert.That(this.native.CurrentBranch, Is.Null);
                 Assert.That(this.service.CurrentCommit, Is.Null);
-                Assert.That(this.service.ActiveBranch, Is.Null);
+                Assert.That(this.context.CurrentBranch, Is.Null);
                 Assert.That(this.notifier.LocalHead, Is.Null);
-                Assert.That(this.service.Client, Is.SameAs(this.native.Client));
+                Assert.That(this.context.Client, Is.SameAs(this.native.Client));
                 Assert.That(emissions, Is.Zero);
             }
         }
@@ -581,7 +590,7 @@ namespace Mycelium.SDK.REST.Tests
 
             var result = await this.service.ExecuteAsync((context, token) => context.LoadCommit(this.projectId, otherCommit, token));
 
-            await Assert.ThatAsync(() => this.service.LoadCommit(this.projectId, otherCommit, CancellationToken.None), Throws.TypeOf<HttpRequestException>());
+            await Assert.ThatAsync(() => this.context.LoadCommit(this.projectId, otherCommit, CancellationToken.None), Throws.TypeOf<HttpRequestException>());
 
             using (Assert.EnterMultipleScope())
             {
@@ -615,7 +624,7 @@ namespace Mycelium.SDK.REST.Tests
             using var subscription = this.notifier.Applied.Subscribe(_ => emissions++);
             var applying = this.notifier.ApplyAsync(change);
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            var closing = this.service.CloseAsync();
+            this.service.Close();
             var reopening = this.service.OpenAsync(ServerAddress);
 
             try
@@ -623,7 +632,6 @@ namespace Mycelium.SDK.REST.Tests
                 using (Assert.EnterMultipleScope())
                 {
                     Assert.That(this.service.CurrentCommit, Is.Null);
-                    Assert.That(closing.IsCompleted, Is.False);
                     Assert.That(reopening.IsCompleted, Is.False);
                     target.Verify(x => x.Synchronize(It.IsAny<IEnumerable<IElement>>(), It.IsAny<IEnumerable<Guid>>()), Times.Never);
                 }
@@ -634,13 +642,11 @@ namespace Mycelium.SDK.REST.Tests
             }
 
             var result = await applying;
-            var closed = await closing;
             var opened = await reopening;
 
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.ClosedCode));
-                Assert.That(closed.IsError, Is.False);
                 Assert.That(opened.IsError, Is.False);
                 Assert.That(this.service.CurrentCommit, Is.Null);
                 Assert.That(this.native.CurrentCommit, Is.Null);
@@ -665,7 +671,7 @@ namespace Mycelium.SDK.REST.Tests
             {
                 Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.FailedCode));
                 Assert.That(this.service.CurrentCommit, Is.Null);
-                Assert.That(this.service.ActiveBranch, Is.Null);
+                Assert.That(this.context.CurrentBranch, Is.Null);
             }
         }
 
@@ -684,17 +690,17 @@ namespace Mycelium.SDK.REST.Tests
             }
 
             await Assert.ThatAsync(() => this.notifier.ApplyAsync(null), Throws.ArgumentNullException);
-            await Assert.ThatAsync(() => this.service.ApplyCommit(this.projectId, this.branchId, this.head, null, CancellationToken.None), Throws.ArgumentNullException);
-            await Assert.ThatAsync(() => this.service.ApplyCommit(this.projectId, this.branchId, this.head, [Guid.Empty], CancellationToken.None), Throws.ArgumentException);
-            await Assert.ThatAsync(() => this.service.LoadBranchHead(Guid.Empty, this.branchId, CancellationToken.None), Throws.ArgumentException);
-            await Assert.ThatAsync(() => this.service.LoadBranchHead(this.projectId, Guid.Empty, CancellationToken.None), Throws.ArgumentException);
-            await Assert.ThatAsync(() => this.service.LoadCommit(Guid.Empty, this.head, CancellationToken.None), Throws.ArgumentException);
-            await Assert.ThatAsync(() => this.service.LoadCommit(this.projectId, Guid.Empty, CancellationToken.None), Throws.ArgumentException);
+            await Assert.ThatAsync(() => this.context.ApplyCommit(this.projectId, this.branchId, this.head, null, CancellationToken.None), Throws.ArgumentNullException);
+            await Assert.ThatAsync(() => this.context.ApplyCommit(this.projectId, this.branchId, this.head, [Guid.Empty], CancellationToken.None), Throws.ArgumentException);
+            await Assert.ThatAsync(() => this.context.LoadBranchHead(Guid.Empty, this.branchId, CancellationToken.None), Throws.ArgumentException);
+            await Assert.ThatAsync(() => this.context.LoadBranchHead(this.projectId, Guid.Empty, CancellationToken.None), Throws.ArgumentException);
+            await Assert.ThatAsync(() => this.context.LoadCommit(Guid.Empty, this.head, CancellationToken.None), Throws.ArgumentException);
+            await Assert.ThatAsync(() => this.context.LoadCommit(this.projectId, Guid.Empty, CancellationToken.None), Throws.ArgumentException);
 
-            await this.service.CloseAsync();
-            await Assert.ThatAsync(() => this.service.ApplyCommit(this.projectId, this.branchId, this.head, [], CancellationToken.None), Throws.InvalidOperationException);
-            await Assert.ThatAsync(() => this.service.LoadBranchHead(this.projectId, this.branchId, CancellationToken.None), Throws.InvalidOperationException);
-            await Assert.ThatAsync(() => this.service.LoadCommit(this.projectId, this.head, CancellationToken.None), Throws.InvalidOperationException);
+            this.service.Close();
+            await Assert.ThatAsync(() => this.context.ApplyCommit(this.projectId, this.branchId, this.head, [], CancellationToken.None), Throws.InstanceOf<OperationCanceledException>());
+            await Assert.ThatAsync(() => this.context.LoadBranchHead(this.projectId, this.branchId, CancellationToken.None), Throws.InstanceOf<OperationCanceledException>());
+            await Assert.ThatAsync(() => this.context.LoadCommit(this.projectId, this.head, CancellationToken.None), Throws.InstanceOf<OperationCanceledException>());
         }
 
         [Test]
@@ -704,7 +710,7 @@ namespace Mycelium.SDK.REST.Tests
             var change = new ModelChangeNotification(this.projectId, this.branchId, Guid.NewGuid(), parents);
             parents[0] = Guid.NewGuid();
             var unloaded = await this.notifier.ApplyAsync(change);
-            await this.service.CloseAsync();
+            this.service.Close();
             var disconnected = await this.notifier.ApplyAsync(change);
 
             using (Assert.EnterMultipleScope())
@@ -727,13 +733,13 @@ namespace Mycelium.SDK.REST.Tests
             var observed = new List<Guid>();
             using var subscription = this.notifier.Applied.Subscribe(change =>
             {
-                var state = Task.Run(() => (this.notifier.LocalHead, this.service.ActiveBranch, this.service.CurrentCommit))
+                var state = Task.Run(() => (this.notifier.LocalHead, this.context.CurrentBranch, this.service.CurrentCommit))
                     .WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
 
                 using (Assert.EnterMultipleScope())
                 {
                     Assert.That(state.LocalHead, Is.EqualTo(change.CommitId));
-                    Assert.That(state.ActiveBranch.ProjectId, Is.EqualTo(this.projectId));
+                    Assert.That(state.CurrentBranch.Value.ProjectId, Is.EqualTo(this.projectId));
                     Assert.That(state.CurrentCommit, Is.EqualTo((this.projectId, change.CommitId)));
                 }
 
@@ -772,7 +778,7 @@ namespace Mycelium.SDK.REST.Tests
             using var throwing = this.notifier.Applied.Subscribe(_ => throw failure);
             using var later = this.notifier.Applied.Subscribe(change =>
             {
-                var name = ((PocoPackage)this.service.Assembler.Cache[id].Value).DeclaredName;
+                var name = ((PocoPackage)this.context.Assembler.Cache[id].Value).DeclaredName;
                 observed.Add((change.CommitId, this.notifier.LocalHead, name));
             });
 
@@ -796,19 +802,19 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [Test]
-        public async Task VerifyThatACommitCompletionFailureCannotReportAnAppliedCommitAsFailed()
+        public async Task VerifyThatASingleThrowingSubscriberCannotReportAnAppliedCommitAsFailed()
         {
             await this.LoadBranchAsync(this.head);
             var change = this.Change();
             this.Delta(change, []);
-            var result = await this.service.ApplyBranchCommitAsync(change.ProjectId, change.BranchId, change.CommitId, change.Parents,
-                () => throw new InvalidOperationException("Delivery failed"), CancellationToken.None);
+            using var subscription = this.notifier.Applied.Subscribe(_ => throw new InvalidOperationException("Delivery failed"));
+            var result = await this.notifier.ApplyAsync(change);
 
             Assert.That(result.IsError, Is.False);
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(result.Value, Is.EqualTo(CommitApplication.Applied));
+                Assert.That(result.Value, Is.EqualTo(ModelChangeApplication.Applied));
                 Assert.That(this.notifier.LocalHead, Is.EqualTo(change.CommitId));
                 Assert.That(this.native.CurrentCommit, Is.EqualTo(this.service.CurrentCommit));
             }
@@ -907,7 +913,7 @@ namespace Mycelium.SDK.REST.Tests
         public async Task VerifyThatCancelledModelLoadingPreservesThePublishedRevisionAndFollowingWorkContinues()
         {
             await this.LoadBranchAsync(this.head);
-            var branch = this.service.ActiveBranch;
+            var branch = this.context.CurrentBranch;
             var otherCommit = Guid.NewGuid();
             using var cancellation = new CancellationTokenSource();
             this.server.Expect(HttpMethod.Get, $"{this.ProjectUri}/commits/{otherCommit}/diff").Respond(async _ =>
@@ -922,7 +928,7 @@ namespace Mycelium.SDK.REST.Tests
             {
                 Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.CancelledCode));
                 Assert.That(this.notifier.LocalHead, Is.EqualTo(this.head));
-                Assert.That(this.service.ActiveBranch, Is.SameAs(branch));
+                Assert.That(this.context.CurrentBranch, Is.EqualTo(branch));
             }
 
             var following = this.Change();
@@ -950,7 +956,7 @@ namespace Mycelium.SDK.REST.Tests
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.StaleCode));
-                Assert.That(this.service.CurrentBranch, Is.Null);
+                Assert.That(this.context.CurrentBranch, Is.Null);
                 Assert.That(this.service.CurrentCommit, Is.EqualTo(this.native.CurrentCommit));
                 Assert.That(this.notifier.LocalHead, Is.EqualTo(this.head));
                 Assert.That(emissions, Is.Zero);
@@ -968,15 +974,15 @@ namespace Mycelium.SDK.REST.Tests
                 return JsonResponse("[]");
             });
 
-            var result = await this.service.ApplyCommit(change.ProjectId, change.BranchId, change.CommitId, change.Parents, CancellationToken.None);
+            var result = await this.context.ApplyCommit(change.ProjectId, change.BranchId, change.CommitId, change.Parents, CancellationToken.None);
 
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(result, Is.EqualTo(CommitApplication.Stale));
                 Assert.That(this.service.CurrentCommit, Is.Null);
-                Assert.That(this.service.CurrentBranch, Is.Null);
+                Assert.That(this.context.CurrentBranch, Is.Null);
                 Assert.That(this.service.ServerAddress, Is.Null);
-                Assert.That(this.service.Client, Is.Null);
+                Assert.That(this.service.State.Context, Is.Null);
             }
         }
 
@@ -993,7 +999,7 @@ namespace Mycelium.SDK.REST.Tests
             using var subscription = this.notifier.Applied.Subscribe(observed.Add);
             var applying = this.notifier.ApplyAsync(first);
             Guid[] parents = [first.CommitId];
-            var queued = this.service.ApplyCommit(this.projectId, this.branchId, next.CommitId, parents, CancellationToken.None);
+            var queued = this.context.ApplyCommit(this.projectId, this.branchId, next.CommitId, parents, CancellationToken.None);
             parents[0] = Guid.NewGuid();
             Assert.That(this.server.GetMatchCount(request), Is.Zero);
             completion.SetResult(JsonResponse("[]"));
@@ -1008,7 +1014,7 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(duplicate.Value, Is.EqualTo(ModelChangeApplication.AlreadyApplied));
                 Assert.That(this.service.CurrentCommit, Is.EqualTo(this.native.CurrentCommit));
                 Assert.That(this.notifier.LocalHead, Is.EqualTo(next.CommitId));
-                Assert.That(this.service.CurrentBranch, Is.EqualTo(this.native.CurrentBranch));
+                Assert.That(this.context.CurrentBranch, Is.EqualTo(this.native.CurrentBranch));
                 Assert.That(observed, Is.EqualTo<ModelChangeNotification[]>([first]), "Only transport notifications are emitted.");
                 Assert.That(this.server.GetMatchCount(request), Is.EqualTo(1));
             }
