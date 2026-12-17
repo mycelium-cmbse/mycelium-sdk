@@ -11,6 +11,9 @@
             FROM unnest(@{{ #Property.WriteSqlParameterName this }}){{ #if (#Property.QuerySqlLinkHasPosition this) }} WITH ORDINALITY{{ /if }} AS element({{ #SQL.WriteLinkTargetColumnName }}{{ #if (#Property.QuerySqlLinkHasPosition this) }}, {{ #SQL.WriteLinkPositionColumnName }}{{ /if }})
             ON CONFLICT ({{ #SQL.WriteLinkSourceColumnName }}, {{ #if (#Property.QuerySqlLinkHasPosition this) }}{{ #SQL.WriteLinkPositionColumnName }}{{ else }}{{ #SQL.WriteLinkTargetColumnName }}{{ /if }}) DO NOTHING;
 {{/inline}}
+{{#*inline "dao-opposite-source"}}
+FROM {{ #SQL.WriteSchemaName }}.{{ #Property.WriteSqlOppositeTableName this }} AS opposite WHERE opposite.{{ #Property.WriteSqlOppositeColumnName this }} = {{ #Class.WriteSqlRootTableName Owner }}.{{ #SQL.WriteIdentityColumnName }}
+{{~/inline}}
 {{#*inline "dao-data-value"}}
 @{{ #SQL.WriteDataColumnName }}{{ #if (#Class.QuerySqlChainReferenceProperties this) }} - ARRAY[{{ #each (#Class.QuerySqlChainReferenceProperties this) as | property | }}{{ #unless @first }}, {{ /unless }}'{{ #String.LowerCaseFirstLetter property.Name }}'{{ /each }}]{{ /if }}
 {{~/inline}}
@@ -64,7 +67,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
             {{ #if (#Property.QuerySqlRequiresLinkTable property) }}
                     '{{ #String.LowerCaseFirstLetter property.Name }}', COALESCE((SELECT jsonb_agg(link.{{ #SQL.WriteLinkTargetColumnName }} ORDER BY link.{{ #if (#Property.QuerySqlLinkHasPosition property) }}{{ #SQL.WriteLinkPositionColumnName }}{{ else }}{{ #SQL.WriteLinkTargetColumnName }}{{ /if }}) FROM {{ #SQL.WriteSchemaName }}.{{ #Property.WriteSqlLinkTableName property }} AS link WHERE link.{{ #SQL.WriteLinkSourceColumnName }} = {{ #Class.WriteSqlRootTableName umlClass }}.{{ #SQL.WriteIdentityColumnName }}), '[]'::jsonb){{ #unless @last }},{{ /unless }}
             {{ else }}
-                    '{{ #String.LowerCaseFirstLetter property.Name }}', COALESCE((SELECT jsonb_agg(opposite.{{ #SQL.WriteIdentityColumnName }} ORDER BY opposite.{{ #SQL.WriteIdentityColumnName }}) FROM {{ #SQL.WriteSchemaName }}.{{ #Property.WriteSqlOppositeTableName property }} AS opposite WHERE opposite.{{ #Property.WriteSqlOppositeColumnName property }} = {{ #Class.WriteSqlRootTableName umlClass }}.{{ #SQL.WriteIdentityColumnName }}), '[]'::jsonb){{ #unless @last }},{{ /unless }}
+                    '{{ #String.LowerCaseFirstLetter property.Name }}', COALESCE((SELECT jsonb_agg(opposite.{{ #SQL.WriteIdentityColumnName }} ORDER BY opposite.{{ #SQL.WriteIdentityColumnName }}) {{> dao-opposite-source property }}), '[]'::jsonb){{ #unless @last }},{{ /unless }}
             {{ /if }}
             {{ else }}
                     '{{ #String.LowerCaseFirstLetter property.Name }}', {{ #Class.WriteSqlTableName umlClass }}.{{ #Property.WriteSqlColumnName property }}{{ #unless @last }},{{ /unless }}
@@ -202,6 +205,23 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
             DELETE FROM {{ #SQL.WriteSchemaName }}.{{ #Class.WriteSqlRootTableName this }}
             WHERE {{ #SQL.WriteIdentityColumnName }} = @{{ #SQL.WriteIdentityColumnName }} AND {{ #SQL.WriteClassKindColumnName }} = @{{ #SQL.WriteClassKindColumnName }};
             """;
+        {{ #if (#Class.QuerySqlChainOppositeCollectionProperties this) }}
+
+        /// <summary>
+        /// Gets the query that reads, for the stored objects of this class among several identifiers, each collection stored through its opposite
+        /// reference, as an array of the identifiers of the objects whose opposite column references the object, ordered by identifier and in the
+        /// order of the read query, and then the identifier of the object as its last column, for <see cref="ApplyOppositeCollections" />.
+        /// </summary>
+        protected override string ReadOppositeCollectionsSql => """
+            SELECT
+            {{ #each (#Class.QuerySqlChainOppositeCollectionProperties this) as | property | }}
+                COALESCE((SELECT array_agg(opposite.{{ #SQL.WriteIdentityColumnName }} ORDER BY opposite.{{ #SQL.WriteIdentityColumnName }}) {{> dao-opposite-source property }}), '{}'::uuid[]),
+            {{ /each }}
+                {{ #Class.WriteSqlRootTableName this }}.{{ #SQL.WriteIdentityColumnName }}
+            FROM {{ #SQL.WriteSchemaName }}.{{ #Class.WriteSqlRootTableName this }}
+            WHERE {{ #Class.WriteSqlRootTableName this }}.{{ #SQL.WriteIdentityColumnName }} = ANY(@{{ #SQL.WriteIdentitiesParameterName }}) AND {{ #Class.WriteSqlRootTableName this }}.{{ #SQL.WriteClassKindColumnName }} = @{{ #SQL.WriteClassKindColumnName }};
+            """;
+        {{ /if }}
         {{ #if (#Class.QueryIndexedProperties this) }}
 
         /// <summary>
@@ -282,6 +302,26 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
             dto.{{ #Property.WritePropertyName property }} = reader.GetFieldValue<Guid>({{ @index }});
             {{ /if }}
             {{ /if }}
+            {{ /each }}
+        }
+        {{ /if }}
+        {{ #if (#Class.QuerySqlChainOppositeCollectionProperties this) }}
+
+        /// <summary>
+        /// Applies to a written object each collection stored through its opposite reference, read by position from the columns that precede
+        /// the identifier in the row returned by <see cref="ReadOppositeCollectionsSql" />, so that the object lists what the data store holds
+        /// whatever list it carried.
+        /// </summary>
+        /// <param name="dto">
+        /// The written object, which receives the stored collections.
+        /// </param>
+        /// <param name="reader">
+        /// The reader positioned on the row of <paramref name="dto" /> that the query returned, whose last column is its identifier.
+        /// </param>
+        protected override void ApplyOppositeCollections({{ #Class.WriteDtoInterfaceIdentifier this }} dto, NpgsqlDataReader reader)
+        {
+            {{ #each (#Class.QuerySqlChainOppositeCollectionProperties this) as | property | }}
+            dto.{{ #Property.WritePropertyName property }} = [.. reader.GetFieldValue<Guid[]>({{ @index }})];
             {{ /each }}
         }
         {{ /if }}

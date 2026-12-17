@@ -20,9 +20,15 @@ namespace Mycelium.Fabric.FunctionalDataServer.Persistence
     using Mycelium.SDK.DTO;
 
     /// <summary>
+    {{ #if this.IsAbstract }}
     /// Reads the stored objects of the abstract class <c>{{ this.Name }}</c> through the data access object of each concrete class of its
     /// subtree, which it passes to <see cref="TypeRepositoryBase" />. It is registered and resolved through dependency injection under
     /// <see cref="ITypeRepository{TThing}" />.
+    {{ else }}
+    /// Reads the stored objects of the class <c>{{ this.Name }}</c> and of its subclasses through the data access object of each concrete
+    /// class of its subtree, the class itself included, which it passes to <see cref="TypeRepositoryBase" />. It is registered and resolved
+    /// through dependency injection under <see cref="ITypeRepository{TThing}" />.
+    {{ /if }}
     /// </summary>
     [GeneratedCode("Mycelium.SDK", "latest")]
     public sealed partial class {{ #NamedElement.WriteIdentifier this }}TypeRepository : TypeRepositoryBase, ITypeRepository<{{ #Class.WriteDtoInterfaceIdentifier this }}>

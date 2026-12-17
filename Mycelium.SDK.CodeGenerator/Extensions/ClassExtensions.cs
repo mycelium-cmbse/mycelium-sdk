@@ -336,11 +336,11 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
 
             /// <summary>
             /// Queries the concrete classes of the subtree of the class: every concrete class that specializes it directly or indirectly and
-            /// inherits <c>Thing</c>, the class itself excluded. The traversal is uml4net's <c>QueryAllDescendantSpecializations</c>, which covers
-            /// the whole model.
+            /// inherits <c>Thing</c>, and the class itself when it is concrete. The traversal is uml4net's <c>QueryAllDescendantSpecializations</c>,
+            /// which covers the whole model.
             /// </summary>
             /// <returns>
-            /// The concrete descendants of the class that inherit <c>Thing</c>, in ordinal name order.
+            /// The concrete descendants of the class that inherit <c>Thing</c>, with the class itself when it is concrete, in ordinal name order.
             /// </returns>
             /// <exception cref="ArgumentNullException">
             /// Thrown when the class is <see langword="null" />.
@@ -349,10 +349,36 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             {
                 ArgumentNullException.ThrowIfNull(umlClass);
 
-                return umlClass.QueryAllDescendantSpecializations()
-                    .Where(specialization => !specialization.IsAbstract && specialization.IsSubclassOfThing())
-                    .OrderBy(specialization => specialization.Name, StringComparer.Ordinal)
+                var concreteDescendants = umlClass.QueryAllDescendantSpecializations()
+                    .Where(specialization => !specialization.IsAbstract && specialization.IsSubclassOfThing());
+
+                return (umlClass.IsAbstract ? concreteDescendants : concreteDescendants.Append(umlClass))
+                    .OrderBy(subtreeClass => subtreeClass.Name, StringComparer.Ordinal)
                     .ToArray();
+            }
+
+            /// <summary>
+            /// Determines whether the class is abstract or has at least one subclass among the classes being generated: the rule that makes the
+            /// generated service and DTO validator of the class generic and gives the class a type repository. A subclass is a class of the
+            /// batch whose direct generalizations (<c>QueryGeneralizations</c>) include the class, so that the rule reads only the classes
+            /// being generated, whether or not the model's element cache holds their generalizations.
+            /// </summary>
+            /// <param name="generatedClasses">
+            /// The classes being generated, among which a subclass of the class is looked for.
+            /// </param>
+            /// <returns>
+            /// <see langword="true" /> when the class is abstract or a class among <paramref name="generatedClasses" /> specializes it directly;
+            /// otherwise <see langword="false" />.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class or <paramref name="generatedClasses" /> is <see langword="null" />.
+            /// </exception>
+            public bool QueryIsAbstractOrHasSubclass(IReadOnlyCollection<IClass> generatedClasses)
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+                ArgumentNullException.ThrowIfNull(generatedClasses);
+
+                return umlClass.IsAbstract || generatedClasses.Any(generatedClass => generatedClass.QueryGeneralizations().Contains(umlClass));
             }
 
             /// <summary>
@@ -390,6 +416,27 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
 
                 return umlClass.QuerySqlInheritanceChain()
                     .SelectMany(chainClass => chainClass.QuerySqlColumnProperties().Concat(chainClass.QuerySqlLinkProperties()))
+                    .ToArray();
+            }
+
+            /// <summary>
+            /// Queries every collection of the class and its ancestors that is stored through its eligible scalar opposite, which the class's DAO
+            /// never writes and reads back from the opposite column.
+            /// </summary>
+            /// <returns>
+            /// The collections stored through their opposite, from the root down to the class, each class's in the deterministic order of
+            /// <c>QuerySqlReferenceProperties</c>, which is the order of the DAO's read query; empty when the DAO has none.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            public IReadOnlyList<IProperty> QuerySqlChainOppositeCollectionProperties()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.QuerySqlInheritanceChain()
+                    .SelectMany(chainClass => chainClass.QuerySqlReferenceProperties())
+                    .Where(property => property.QueryIsEnumerable() && property.QuerySqlIsStoredThroughOpposite())
                     .ToArray();
             }
 

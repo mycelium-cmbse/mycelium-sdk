@@ -9,6 +9,8 @@
 
 namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
 {
+    using System.Text.RegularExpressions;
+
     using Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators;
     using Mycelium.SDK.CodeGenerator.Tests.Expected;
 
@@ -60,7 +62,56 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
 
             var stagedFileNames = GeneratedOutput.QueryRelativeFileNames(this.stagingDirectory);
 
-            Assert.That(stagedFileNames, Is.EqualTo(expectedFileNames), "Every abstract class, and no concrete class, must get exactly one repository, beside the provider.");
+            Assert.That(stagedFileNames, Is.EqualTo(expectedFileNames), "Every abstract class, and no other class of the packaged model, must get exactly one repository, beside the provider.");
+        }
+
+        [Test]
+        public async Task VerifyThatAConcreteClassWithSubclassesGetsARepositoryOverItselfAndItsSubclasses()
+        {
+            var concreteParentModel = GeneratorSetupFixture.ReadFunctionalData();
+
+            var message = GeneratorSetupFixture.QueryFunctionalDataPackage(concreteParentModel).QueryPackages()
+                .SelectMany(package => package.PackagedElement.OfType<IClass>())
+                .Single(umlClass => umlClass.Name == "Message");
+
+            message.IsAbstract = false;
+
+            var ancestorNames = message.QueryAllGeneralClassifiers()
+                .Where(general => !ReferenceEquals(general, message))
+                .Select(general => general.Name)
+                .ToArray();
+
+            var outputDirectory = new DirectoryInfo(Path.Combine(TestContext.CurrentContext.TestDirectory, "UML", "_ConcreteParentRepositories"));
+
+            if (outputDirectory.Exists)
+            {
+                outputDirectory.Delete(true);
+            }
+
+            await new UmlRepositoryGenerator().GenerateAsync(concreteParentModel, outputDirectory);
+
+            var repositorySource = NormalizeWhitespace(await GeneratorSetupFixture.ReadSourceAsync(Path.Combine(outputDirectory.FullName, "MessageTypeRepository.cs")));
+            var providerSource = NormalizeWhitespace(await GeneratorSetupFixture.ReadSourceAsync(Path.Combine(outputDirectory.FullName, RepositoryProviderFileName)));
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(repositorySource, Does.Contain("public MessageTypeRepository(IDao<IComment> commentDao, IDao<IMessage> messageDao, IDao<IReply> replyDao) : base(commentDao, messageDao, replyDao)"),
+                    "The repository of the concrete class 'Message' does not take the DAOs of 'Comment', 'Message' and 'Reply' in ordinal name order.");
+
+                Assert.That(ancestorNames, Is.Not.Empty, "The class 'Message' has no ancestor whose concrete class kinds could be checked.");
+
+                foreach (var classKind in ancestorNames.Prepend(message.Name))
+                {
+                    var concreteClassKinds = Regex.Match(providerSource, $@"\[""{classKind}""\] = \[(?<kinds>[^\]]*)\]").Groups["kinds"].Value;
+
+                    Assert.That(concreteClassKinds, Does.Contain(@"""Message"","), $"The concrete class kinds of '{classKind}' in the repository provider do not include 'Message'.");
+                }
+            }
+        }
+
+        private static string NormalizeWhitespace(string source)
+        {
+            return string.Join(" ", source.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
         }
 
         [Test]

@@ -16,9 +16,10 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
     using uml4net.xmi.Readers;
 
     /// <summary>
-    /// Generates one Functional Data repository per abstract Fabric class, which reads the objects of the concrete classes of its subtree
-    /// through their data access objects, and the repository provider that resolves the repository of an abstract class kind and holds the
-    /// class kinds of its concrete subtree. A concrete class is read through its own data access object and gets no repository.
+    /// Generates one Functional Data repository per Fabric class that has subclasses, an abstract class or a concrete class with at least one
+    /// subclass among the generated classes, which reads the objects of the concrete classes of its subtree through their data access objects,
+    /// and the repository provider that resolves the repository of such a class kind and holds the class kinds of its concrete subtree. A
+    /// concrete class without subclasses is read through its own data access object and gets no repository.
     /// </summary>
     public sealed class UmlRepositoryGenerator : UmlHandleBarsGenerator
     {
@@ -44,7 +45,8 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         /// The parsed UML model from which the Fabric package is selected.
         /// </param>
         /// <param name="outputDirectory">
-        /// The staging directory to which one <c>&lt;AbstractClass&gt;TypeRepository.cs</c> per abstract class and <c>RepositoryProvider.cs</c> are written.
+        /// The staging directory to which one <c>&lt;Class&gt;TypeRepository.cs</c> per class that has subclasses and <c>RepositoryProvider.cs</c>
+        /// are written.
         /// </param>
         /// <returns>
         /// A task representing the asynchronous generation operation.
@@ -63,11 +65,11 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
 
             var payload = CreateHandlebarsPayload(xmiReaderResult);
 
-            var abstractClasses = payload.Classes.Where(umlClass => umlClass.IsAbstract).ToArray();
+            var repositoryClasses = payload.Classes.Where(umlClass => umlClass.QueryIsAbstractOrHasSubclass(payload.Classes)).ToArray();
 
-            var generatedFiles = abstractClasses
+            var generatedFiles = repositoryClasses
                 .Select(umlClass => this.RenderRepository(umlClass, payload.Classes))
-                .Append(this.RenderRepositoryProvider(abstractClasses))
+                .Append(this.RenderRepositoryProvider(repositoryClasses))
                 .OrderBy(generatedFile => generatedFile.FileName, StringComparer.Ordinal)
                 .ToArray();
 
@@ -103,17 +105,17 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         }
 
         /// <summary>
-        /// Renders the repository of one abstract class without writing it, after checking that its subtree has a concrete class and that
-        /// every class of its subtree is generated.
+        /// Renders the repository of one class that has subclasses without writing it, after checking that its subtree has a concrete class
+        /// and that every class of its subtree is generated.
         /// </summary>
         /// <param name="umlClass">
-        /// The abstract UML class whose repository is rendered.
+        /// The UML class whose repository is rendered: an abstract class or a concrete class with subclasses.
         /// </param>
         /// <param name="generatedClasses">
         /// The classes of the batch, which are the only classes that get a DAO.
         /// </param>
         /// <returns>
-        /// The <c>&lt;AbstractClass&gt;TypeRepository.cs</c> filename and its formatted source.
+        /// The <c>&lt;Class&gt;TypeRepository.cs</c> filename and its formatted source.
         /// </returns>
         /// <exception cref="InvalidOperationException">
         /// Thrown when no concrete class belongs to the subtree of <paramref name="umlClass" />, so that its repository would read nothing, or
@@ -143,10 +145,10 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         }
 
         /// <summary>
-        /// Renders the repository provider over every abstract class without writing it.
+        /// Renders the repository provider over every class that has subclasses without writing it.
         /// </summary>
         /// <param name="classes">
-        /// The abstract UML classes, in ordinal name order, whose repositories and concrete subtree class kinds the provider holds.
+        /// The UML classes that have subclasses, in ordinal name order, whose repositories and concrete subtree class kinds the provider holds.
         /// </param>
         /// <returns>
         /// The <c>RepositoryProvider.cs</c> filename and its formatted source.
