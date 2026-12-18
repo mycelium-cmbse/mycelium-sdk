@@ -307,7 +307,8 @@ Further `*.Tests` projects are expected; this list is not exhaustive. A new one 
 ### Target Frameworks
 
 - Core library (`Mycelium.SDK`): `netstandard2.1;net10.0`, `LangVersion 14.0`
-- `Mycelium.SDK.CodeGenerator` and **every** `*.Tests` project: `net10.0`
+- `Mycelium.SDK.Serializer.MessagePack.Tests`: `net8.0;net10.0` to exercise both serializer assets
+- `Mycelium.SDK.CodeGenerator` and all other `*.Tests` projects: `net10.0`
 
 ## Key Conventions
 

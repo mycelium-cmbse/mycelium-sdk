@@ -27,11 +27,6 @@ namespace Mycelium.SDK.Serializer.MessagePack
     public sealed class Serializer : ISerializer
     {
         /// <summary>
-        /// The MessagePack options that select the generated DTO and payload formatters.
-        /// </summary>
-        private static readonly MessagePackSerializerOptions SerializerOptions = MessagePackSerializerOptions.Standard.WithResolver(DataFormatterResolver.Instance);
-
-        /// <summary>
         /// Initializes a new instance of the <see cref="Serializer" /> class.
         /// </summary>
         public Serializer()
@@ -74,7 +69,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
 #endif
 
             var payload = PayloadFactory.ToPayload(dtos);
-            global::MessagePack.MessagePackSerializer.Serialize(stream, payload, SerializerOptions);
+            global::MessagePack.MessagePackSerializer.Serialize(stream, payload, DataFormatterResolver.Options);
         }
 
         /// <summary>
@@ -124,7 +119,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            global::MessagePack.MessagePackSerializer.Serialize(writer, payload, SerializerOptions, cancellationToken);
+            global::MessagePack.MessagePackSerializer.Serialize(writer, payload, DataFormatterResolver.Options);
         }
 
         /// <summary>
@@ -177,7 +172,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            return global::MessagePack.MessagePackSerializer.SerializeAsync(stream, payload, SerializerOptions, cancellationToken);
+            return global::MessagePack.MessagePackSerializer.SerializeAsync(stream, payload, DataFormatterResolver.Options, cancellationToken);
         }
     }
 }

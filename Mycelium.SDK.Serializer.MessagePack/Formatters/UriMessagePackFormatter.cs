@@ -10,72 +10,55 @@
 namespace Mycelium.SDK.Serializer.MessagePack
 {
     using global::MessagePack;
-    using global::MessagePack.Formatters;
 
     /// <summary>
     /// Encodes a non-null relative or absolute URI using its original string.
     /// </summary>
-    internal sealed class UriMessagePackFormatter : MessagePackFormatterBase, IMessagePackFormatter<Uri>
+    /// <typeparam name="TWriteBuffer">The output buffer.</typeparam>
+    /// <typeparam name="TReadBuffer">The input buffer.</typeparam>
+    internal sealed partial class UriMessagePackFormatter<TWriteBuffer, TReadBuffer> : MessagePackFormatterBase<TWriteBuffer, TReadBuffer>, IMessagePackFormatter<TWriteBuffer, TReadBuffer, Uri>
     {
-        /// <summary>
-        /// The shared formatter used directly by generated DTO formatters.
-        /// </summary>
-        internal static readonly UriMessagePackFormatter Instance = new();
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="UriMessagePackFormatter" /> class.
-        /// </summary>
-        internal UriMessagePackFormatter()
-        {
-        }
-
         /// <summary>
         /// Writes a non-null relative or absolute URI using its original string.
         /// </summary>
-        /// <param name="writer">
+        /// <param name="buffer">
         /// The MessagePack writer that receives the encoded value.
         /// </param>
         /// <param name="value">
         /// The non-null URI to write.
         /// </param>
-        /// <param name="options">
-        /// The serializer options supplied for the operation.
-        /// </param>
+        /// <param name="state">The current message state.</param>
         /// <exception cref="MessagePackSerializationException">
         /// Thrown when <paramref name="value" /> is <see langword="null" />.
         /// </exception>
-        public void Serialize(ref MessagePackWriter writer, Uri value, MessagePackSerializerOptions options)
+        public void Serialize(ref TWriteBuffer buffer, ref SerializeState state, Uri value)
         {
             if (value == null)
             {
                 throw new MessagePackSerializationException("URI value may not be null.");
             }
 
-            writer.Write(value.OriginalString);
+            WriteNested(ref buffer, ref state, this.StringFormatter, value.OriginalString);
         }
 
         /// <summary>
         /// Reads a non-null relative or absolute URI from its original string.
         /// </summary>
-        /// <param name="reader">
+        /// <param name="buffer">
         /// The MessagePack reader from which the encoded value is read.
         /// </param>
-        /// <param name="options">
-        /// The serializer options supplied for the operation.
-        /// </param>
-        /// <returns>
-        /// The decoded URI, preserving the encoded string in its original form.
-        /// </returns>
+        /// <param name="state">The current message state.</param>
+        /// <param name="value">The decoded value.</param>
         /// <exception cref="MessagePackSerializationException">
         /// Thrown when the value is <c>nil</c>, is not a string, or is not a valid relative or absolute URI.
         /// </exception>
-        public Uri Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+        public void Deserialize(ref TReadBuffer buffer, ref DeserializeState state, ref Uri value)
         {
-            var value = ReadRequiredString(ref reader, "URI");
+            var text = this.ReadRequiredString(ref buffer, ref state, "URI");
 
             try
             {
-                return new Uri(value, UriKind.RelativeOrAbsolute);
+                value = new Uri(text, UriKind.RelativeOrAbsolute);
             }
             catch (UriFormatException exception)
             {

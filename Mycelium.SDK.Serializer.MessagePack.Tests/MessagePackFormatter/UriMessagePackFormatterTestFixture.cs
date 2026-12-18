@@ -10,9 +10,10 @@
 namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
 {
     using System;
-    using System.Buffers;
 
     using global::MessagePack;
+
+    using Mycelium.SDK.Serializer.MessagePack.Helpers;
 
     [TestFixture]
     public class UriMessagePackFormatterTestFixture
@@ -20,11 +21,11 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
         [TestCase("https://EXAMPLE.com:443/a%2Fb?x=one%20two#part", true)]
         [TestCase("../models/item?version=1", false)]
         [TestCase("", false)]
-        public void Verify_that_relative_and_absolute_uris_preserve_their_original_strings(string text, bool absolute)
+        public void VerifyThatRelativeAndAbsoluteUrisPreserveTheirOriginalStrings(string text, bool absolute)
         {
             var expected = new Uri(text, UriKind.RelativeOrAbsolute);
             var payload = Serialize(expected);
-            var reader = new MessagePackReader(payload);
+            using var reader = new MessagePackReader(payload.AsMemory());
             var actual = Deserialize(payload);
 
             using (Assert.EnterMultipleScope())
@@ -59,25 +60,11 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
             Assert.That(() => Deserialize(payload), Throws.TypeOf<MessagePackSerializationException>());
         }
 
-        private static byte[] Serialize(Uri value)
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
-
-            UriMessagePackFormatter.Instance.Serialize(ref writer, value, MessagePackSerializerOptions.Standard);
-            writer.Flush();
-
-            return buffer.WrittenMemory.ToArray();
-        }
+        private static byte[] Serialize(Uri value) => MessagePackSerializer.Serialize(value, DataFormatterResolver.Options);
 
         private static Uri Deserialize(byte[] payload)
         {
-            var reader = new MessagePackReader(payload);
-            var result = UriMessagePackFormatter.Instance.Deserialize(ref reader, MessagePackSerializerOptions.Standard);
-
-            Assert.That(reader.End, Is.True);
-
-            return result;
+            return MessagePackSerializer.Deserialize<Uri>(payload, DataFormatterResolver.Options);
         }
     }
 }

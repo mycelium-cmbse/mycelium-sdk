@@ -17,47 +17,71 @@ namespace Mycelium.SDK.Serializer.MessagePack
     using System.CodeDom.Compiler;
     using System.Collections.Generic;
 
+    using global::MessagePack;
+    using global::MessagePack.Formatters;
+
     using Mycelium.SDK.DTO;
 
-    /// <summary>
-    /// Provides the generated exact-type MessagePack formatter lookup.
-    /// </summary>
+    using SerializerFoundation;
+
+    /// <summary>Creates formatters for the exact types in the SDK wire contract.</summary>
     [GeneratedCode("Mycelium.SDK", "latest")]
-    internal static partial class DataResolverGetFormatterHelper
+    internal sealed partial class DataResolverGetFormatterHelper : MessagePackFormatterFactory
     {
-        /// <summary>
-        /// Maps each supported exact DTO or payload type to its cached formatter instance.
-        /// </summary>
-        private static readonly IReadOnlyDictionary<Type, object> FormatterMap = new Dictionary<Type, object>
+        /// <summary>Creates the requested formatter for the resolver's buffer pair.</summary>
+        /// <typeparam name="TWriteBuffer">The output buffer.</typeparam>
+        /// <typeparam name="TReadBuffer">The input buffer.</typeparam>
+        /// <param name="type">The exact value type to resolve.</param>
+        /// <returns>A formatter for the requested type.</returns>
+        /// <exception cref="NotSupportedException">The type is outside the SDK wire contract.</exception>
+#if NET9_0_OR_GREATER
+        public override object CreateFormatter<TWriteBuffer, TReadBuffer>(Type type)
+#else
+        public object CreateFormatter<TWriteBuffer, TReadBuffer>(Type type)
+            where TWriteBuffer : struct, IWriteBuffer
+            where TReadBuffer : struct, IReadBuffer
+#endif
         {
-            [typeof(Payload)] = new PayloadMessagePackFormatter(),
-
-            {{ #each this as | umlClass | }}
-            [typeof({{ #NamedElement.WriteIdentifier umlClass }})] = new {{ #NamedElement.WriteIdentifier umlClass }}MessagePackFormatter(),
-            {{ /each }}
-        };
-
-        /// <summary>
-        /// Gets the cached MessagePack formatter registered for an exact generated type.
-        /// </summary>
-        /// <param name="runtimeType">
-        /// The exact DTO or payload type to resolve.
-        /// </param>
-        /// <returns>
-        /// The cached formatter when <paramref name="runtimeType" /> is registered; otherwise,
-        /// <see langword="null" />.
-        /// </returns>
-        /// <exception cref="ArgumentNullException">
-        /// Thrown when <paramref name="runtimeType" /> is <see langword="null" />.
-        /// </exception>
-        internal static object GetFormatter(Type runtimeType)
-        {
-            if (runtimeType == null)
+            if (type == typeof(Payload))
             {
-                throw new ArgumentNullException(nameof(runtimeType));
+                return new PayloadMessagePackFormatter<TWriteBuffer, TReadBuffer>();
             }
 
-            return FormatterMap.TryGetValue(runtimeType, out var formatter) ? formatter : null;
+            if (type == typeof(string))
+            {
+                return new StringFormatter<TWriteBuffer, TReadBuffer>();
+            }
+
+            if (type == typeof(Guid))
+            {
+                return new GuidMessagePackFormatter<TWriteBuffer, TReadBuffer>();
+            }
+
+            if (type == typeof(Uri))
+            {
+                return new UriMessagePackFormatter<TWriteBuffer, TReadBuffer>();
+            }
+
+            if (type == typeof(Dictionary<string, string>))
+            {
+                return new StringDictionaryMessagePackFormatter<TWriteBuffer, TReadBuffer>();
+            }
+
+            {{ #each Classes as | umlClass | }}
+            if (type == typeof({{ #NamedElement.WriteIdentifier umlClass }}))
+            {
+                return new {{ #NamedElement.WriteIdentifier umlClass }}MessagePackFormatter<TWriteBuffer, TReadBuffer>();
+            }
+
+            {{ /each }}
+            {{ #each Enumerations as | enumeration | }}
+            if (type == typeof({{ #NamedElement.WriteIdentifier enumeration }}))
+            {
+                return new {{ #NamedElement.WriteIdentifier enumeration }}MessagePackFormatter<TWriteBuffer, TReadBuffer>();
+            }
+
+            {{ /each }}
+            throw new NotSupportedException($"No MessagePack formatter is registered for exact type '{type.FullName}'.");
         }
     }
 }

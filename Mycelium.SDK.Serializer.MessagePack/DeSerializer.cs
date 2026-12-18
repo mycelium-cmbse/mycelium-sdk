@@ -11,10 +11,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
 {
     using System.Buffers;
 
-    using MessagePackReader = global::MessagePack.MessagePackReader;
-    using MessagePackSerializationException = global::MessagePack.MessagePackSerializationException;
-    using MessagePackSerializer = global::MessagePack.MessagePackSerializer;
-    using MessagePackSerializerOptions = global::MessagePack.MessagePackSerializerOptions;
+    using global::MessagePack;
 
     using Mycelium.SDK.DTO;
     using Mycelium.SDK.Serializer.MessagePack.Helpers;
@@ -24,11 +21,6 @@ namespace Mycelium.SDK.Serializer.MessagePack
     /// </summary>
     public sealed class DeSerializer : IDeSerializer
     {
-        /// <summary>
-        /// The MessagePack options that select the generated DTO and payload formatters.
-        /// </summary>
-        private static readonly MessagePackSerializerOptions SerializerOptions = MessagePackSerializerOptions.Standard.WithResolver(DataFormatterResolver.Instance);
-
         /// <summary>
         /// Initializes a new instance of the <see cref="DeSerializer" /> class.
         /// </summary>
@@ -82,13 +74,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
         /// </exception>
         public IEnumerable<IThing> DeSerialize(ReadOnlySequence<byte> buffer)
         {
-            var reader = new MessagePackReader(buffer);
-            var payload = MessagePackSerializer.Deserialize<Payload>(ref reader, SerializerOptions);
-
-            if (!reader.End)
-            {
-                throw new MessagePackSerializationException("The MessagePack payload contains trailing data.");
-            }
+            var payload = MessagePackSerializer.Deserialize<Payload>(buffer, DataFormatterResolver.Options);
 
             if (payload == null)
             {
