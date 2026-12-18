@@ -40,15 +40,15 @@ namespace Mycelium.Fabric.ConcurrentServer.Persistence.Core
         public override ClassKind ClassKind => ClassKind.Connector;
 
         /// <summary>
-        /// Gets the query that reads the live versions with the given identifiers as one JSON array, each its stored JSON merged with its references.
+        /// Gets the query that reads the live versions with the given identifiers, one row each: a column per reference, named after its JSON property, then the stored JSON.
         /// </summary>
         protected override string ReadSql => """
-            SELECT COALESCE(jsonb_agg(element_version.stored_json
-                    || jsonb_build_object('owningRelationship', CASE WHEN element_version.owning_relationship IS NULL THEN NULL ELSE jsonb_build_object('@id', element_version.owning_relationship) END)
-                    || jsonb_build_object('ownedRelationship', COALESCE((SELECT jsonb_agg(jsonb_build_object('@id', link.target_identity) ORDER BY link.ordinal) FROM sysml2.element_owned_relationship AS link WHERE link.project_id = element_version.project_id AND link.version_id = element_version.version_id), '[]'::jsonb))
-                    || jsonb_build_object('owningRelatedElement', CASE WHEN relationship_version.owning_related_element IS NULL THEN NULL ELSE jsonb_build_object('@id', relationship_version.owning_related_element) END)
-                    || jsonb_build_object('ownedRelatedElement', COALESCE((SELECT jsonb_agg(jsonb_build_object('@id', link.target_identity) ORDER BY link.ordinal) FROM sysml2.relationship_owned_related_element AS link WHERE link.project_id = element_version.project_id AND link.version_id = element_version.version_id), '[]'::jsonb))
-                    ORDER BY element_version.version_id), '[]'::jsonb)
+            SELECT
+                element_version.owning_relationship AS "owningRelationship",
+                ARRAY(SELECT link.target_identity FROM sysml2.element_owned_relationship AS link WHERE link.project_id = @project_id AND link.version_id = element_version.version_id ORDER BY link.ordinal) AS "ownedRelationship",
+                relationship_version.owning_related_element AS "owningRelatedElement",
+                ARRAY(SELECT link.target_identity FROM sysml2.relationship_owned_related_element AS link WHERE link.project_id = @project_id AND link.version_id = element_version.version_id ORDER BY link.ordinal) AS "ownedRelatedElement",
+                element_version.stored_json
             FROM sysml2.element_version
             JOIN sysml2.relationship_version USING (project_id, version_id)
             JOIN sysml2.type_version USING (project_id, version_id)
@@ -56,7 +56,8 @@ namespace Mycelium.Fabric.ConcurrentServer.Persistence.Core
             WHERE element_version.project_id = @project_id
                 AND element_version.version_id = ANY(@version_ids)
                 AND element_version.class_kind = @class_kind
-                AND NOT element_version.tombstone;
+                AND NOT element_version.tombstone
+            ORDER BY element_version.version_id;
             """;
 
         /// <summary>
