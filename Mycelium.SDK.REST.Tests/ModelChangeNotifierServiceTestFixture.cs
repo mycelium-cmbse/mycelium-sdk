@@ -764,8 +764,9 @@ namespace Mycelium.SDK.REST.Tests
             }
         }
 
-        [Test]
-        public async Task VerifyThatAThrowingSubscriberDoesNotChangeTheResultOrPreventDeliveryToTheNextSubscriber()
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task VerifyThatAThrowingSubscriberIsDetachedWithoutAffectingApplicationOrLaterDelivery(bool hasSecondSubscriber)
         {
             var id = Guid.NewGuid();
             await this.LoadBranchAsync(this.head, [Element(id, "Before")]);
@@ -774,49 +775,44 @@ namespace Mycelium.SDK.REST.Tests
             this.Delta(first, [Version(id, Element(id, "After"))]);
             this.Delta(second, []);
             var failure = new InvalidOperationException("Observer failed");
+            var attempts = new List<Guid>();
             var observed = new List<(Guid Commit, Guid? Head, string Name)>();
-            using var throwing = this.notifier.Applied.Subscribe(_ => throw failure);
-            using var later = this.notifier.Applied.Subscribe(change =>
+            using var throwing = this.notifier.Applied.Subscribe(change =>
+            {
+                attempts.Add(change.CommitId);
+                throw failure;
+            });
+            using var later = hasSecondSubscriber ? this.notifier.Applied.Subscribe(change =>
             {
                 var name = ((PocoPackage)this.context.Assembler.Cache[id].Value).DeclaredName;
                 observed.Add((change.CommitId, this.notifier.LocalHead, name));
-            });
+            }) : null;
 
             var applied = await this.notifier.ApplyAsync(first);
             Assert.That(applied.IsError, Is.False);
-            var duplicate = await this.notifier.ApplyAsync(first);
-            var following = await this.notifier.ApplyAsync(second);
 
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(applied.Value, Is.EqualTo(ModelChangeApplication.Applied));
-                Assert.That(duplicate.Value, Is.EqualTo(ModelChangeApplication.AlreadyApplied));
-                Assert.That(following.Value, Is.EqualTo(ModelChangeApplication.Applied));
-                Assert.That(this.notifier.LocalHead, Is.EqualTo(second.CommitId));
-                Assert.That(observed, Is.EqualTo<(Guid, Guid?, string)[]>([(first.CommitId, first.CommitId, "After"), (second.CommitId, second.CommitId, "After")]),
-                    "The second observer must see each synchronized graph and revision exactly once.");
+                Assert.That(this.notifier.LocalHead, Is.EqualTo(first.CommitId));
+                Assert.That(this.native.CurrentCommit, Is.EqualTo(this.service.CurrentCommit));
             }
 
-            this.logger.Verify(log => log.Log(LogLevel.Error, It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), failure,
-                It.IsAny<Func<It.IsAnyType, Exception, string>>()), Times.AtLeastOnce);
-        }
-
-        [Test]
-        public async Task VerifyThatASingleThrowingSubscriberCannotReportAnAppliedCommitAsFailed()
-        {
-            await this.LoadBranchAsync(this.head);
-            var change = this.Change();
-            this.Delta(change, []);
-            using var subscription = this.notifier.Applied.Subscribe(_ => throw new InvalidOperationException("Delivery failed"));
-            var result = await this.notifier.ApplyAsync(change);
-
-            Assert.That(result.IsError, Is.False);
+            var duplicate = await this.notifier.ApplyAsync(first);
+            var following = await this.notifier.ApplyAsync(second);
+            (Guid, Guid?, string)[] expected = hasSecondSubscriber
+                ? [(first.CommitId, first.CommitId, "After"), (second.CommitId, second.CommitId, "After")]
+                : [];
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(result.Value, Is.EqualTo(ModelChangeApplication.Applied));
-                Assert.That(this.notifier.LocalHead, Is.EqualTo(change.CommitId));
-                Assert.That(this.native.CurrentCommit, Is.EqualTo(this.service.CurrentCommit));
+                Assert.That(duplicate.Value, Is.EqualTo(ModelChangeApplication.AlreadyApplied));
+                Assert.That(following.Value, Is.EqualTo(ModelChangeApplication.Applied));
+                Assert.That(this.notifier.LocalHead, Is.EqualTo(second.CommitId));
+                Assert.That(attempts, Is.EqualTo<Guid[]>([first.CommitId]), "The throwing subscription must not receive the next commit.");
+                Assert.That(observed, Is.EqualTo(expected), "The second observer must see each synchronized graph and revision exactly once.");
+                this.logger.Verify(log => log.Log(LogLevel.Error, It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), failure,
+                    It.IsAny<Func<It.IsAnyType, Exception, string>>()), Times.Once);
             }
         }
 
@@ -873,7 +869,6 @@ namespace Mycelium.SDK.REST.Tests
         public async Task VerifyThatConcurrentDisposalRejectsPendingWorkAndClosesAfterTheActiveOperation()
         {
             var target = await this.OpenWithObservedAssemblerAsync();
-            target.Setup(x => x.Synchronize(It.IsAny<IEnumerable<DataVersion>>()));
             var first = this.Change();
             var second = this.Change(first.CommitId);
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -906,6 +901,7 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(this.server.GetMatchCount(this.server.Fallback), Is.Zero);
             }
 
+            target.Verify(x => x.Synchronize(It.IsAny<IEnumerable<DataVersion>>()), Times.Never);
             target.Verify(x => x.Synchronize(It.IsAny<IEnumerable<IElement>>(), It.IsAny<IEnumerable<Guid>>()), Times.Once);
         }
 

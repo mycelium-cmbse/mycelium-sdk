@@ -133,6 +133,8 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(this.service.ServerAddress, Is.Null);
                 Assert.That(this.session.Client, Is.Null);
             }
+
+            await this.VerifyDisconnectedAndReopenAsync();
         }
 
         [Test]
@@ -187,8 +189,10 @@ namespace Mycelium.SDK.REST.Tests
         public async Task VerifyThatACancelledOpeningReturnsAnErrorAndLeavesNoConnection()
         {
             using var cancellation = new CancellationTokenSource();
-            this.server.When(HttpMethod.Get, ProjectsUri).Respond(_ =>
+            CancellationToken lifetime = default;
+            this.server.Expect(HttpMethod.Get, ProjectsUri).Respond(_ =>
             {
+                lifetime = this.service.State.Lifetime;
                 cancellation.Cancel();
                 throw new OperationCanceledException(cancellation.Token);
             });
@@ -200,7 +204,10 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(opened.FirstError.Code, Is.EqualTo(SessionErrors.CancelledCode));
                 Assert.That(opened.FirstError.Metadata[SessionErrors.ExceptionKey], Is.InstanceOf<OperationCanceledException>());
                 Assert.That(this.service.ServerAddress, Is.Null);
+                Assert.That(lifetime.IsCancellationRequested, Is.True);
             }
+
+            await this.VerifyDisconnectedAndReopenAsync();
         }
 
         [Test]
@@ -749,6 +756,146 @@ namespace Mycelium.SDK.REST.Tests
             native.Verify(x => x.LoadCommit(project, commit, It.IsAny<CancellationToken>()), Times.Once);
             Assert.That(sut.CurrentCommit, Is.Null);
         }
+
+        [Test]
+        public async Task VerifyThatAnIndependentOpeningTimeoutKeepsItsDiagnosticsAndTheQueueRecovers()
+        {
+            this.logger.Setup(x => x.IsEnabled(LogLevel.Warning)).Returns(true);
+            var timeout = new TaskCanceledException("Transport deadline expired", new TimeoutException(), new CancellationToken(true));
+            this.server.Expect(HttpMethod.Get, ProjectsUri).Throw(timeout);
+
+            var failed = await this.service.OpenAsync(ServerAddress);
+            Assert.That(failed.IsError, Is.True);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(failed.FirstError.Code, Is.EqualTo(SessionErrors.UnavailableCode));
+                Assert.That(failed.FirstError.Metadata[SessionErrors.ExceptionKey], Is.SameAs(timeout));
+                this.VerifyWarning(SessionErrors.Unavailable(timeout));
+            }
+
+            await this.VerifyDisconnectedAndReopenAsync();
+        }
+
+        [Test]
+        public async Task VerifyThatPreCancelledOpeningNeverRequestsProjectsOrLeavesALifetime()
+        {
+            var failed = await this.service.OpenAsync(ServerAddress, new CancellationToken(true));
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(failed.FirstError.Code, Is.EqualTo(SessionErrors.CancelledCode));
+                Assert.That(this.server.GetMatchCount(this.server.Fallback), Is.Zero);
+            }
+
+            await this.VerifyDisconnectedAndReopenAsync();
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task VerifyThatAFailedOpeningCannotReplaceANewerConnectionOrUndoDisposal(bool dispose)
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var response = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            this.server.Expect(HttpMethod.Get, ProjectsUri).Respond(_ =>
+            {
+                entered.SetResult();
+                return response.Task;
+            });
+
+            var first = this.service.OpenAsync(ServerAddress);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var opening = this.service.State;
+            var replacement = new Uri("http://localhost/replacement");
+            Task<ErrorOr<IReadOnlyList<SysML2.NET.PSM.DTO.Project>>> second = null;
+
+            if (dispose)
+            {
+                this.service.Dispose();
+            }
+            else
+            {
+                this.server.Expect(HttpMethod.Get, $"{replacement}/projects").Respond(JsonMediaType, "[]");
+                second = this.service.OpenAsync(replacement);
+            }
+
+            response.SetException(new HttpRequestException("Late opening failure"));
+            var retired = await first.WaitAsync(TimeSpan.FromSeconds(10));
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(opening.Lifetime.IsCancellationRequested, Is.True);
+                Assert.That(retired.FirstError.Code, Is.EqualTo(SessionErrors.ClosedCode));
+            }
+
+            if (dispose)
+            {
+                await this.service.DisposeAsync();
+                Assert.That(this.service.State, Is.SameAs(SessionState.Disposed));
+            }
+            else
+            {
+                var reopened = await second.WaitAsync(TimeSpan.FromSeconds(10));
+                using (Assert.EnterMultipleScope())
+                {
+                    Assert.That(reopened.IsError, Is.False);
+                    Assert.That(this.service.ServerAddress, Is.EqualTo(replacement));
+                }
+            }
+        }
+
+        [Test]
+        public async Task VerifyThatARetiredCommandDoesNotHideAnApplicationDisposalFailure()
+        {
+            this.ExpectProjectPages();
+            await this.service.OpenAsync(ServerAddress);
+            var failure = new ObjectDisposedException("application resource");
+
+            var result = await this.service.ExecuteAsync((_, _) =>
+            {
+                this.service.Close();
+                throw failure;
+            });
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.FailedCode));
+                Assert.That(result.FirstError.Metadata[SessionErrors.ExceptionKey], Is.SameAs(failure));
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task VerifyThatOnlyRetirementOfTheCommandTokenReportsClosed(bool linked)
+        {
+            this.ExpectProjectPages();
+            await this.service.OpenAsync(ServerAddress);
+            var lifetime = this.service.State.Lifetime;
+
+            var result = await this.service.ExecuteAsync((_, token) =>
+            {
+                this.service.Close();
+                throw new OperationCanceledException(linked ? token : lifetime);
+            });
+
+            Assert.That(result.FirstError.Code, Is.EqualTo(SessionErrors.ClosedCode));
+        }
+
+        private async Task VerifyDisconnectedAndReopenAsync()
+        {
+            var mutation = await this.service.MutateAsync<int>((_, _) => throw new AssertionException("Disconnected work ran."), new CancellationToken(true));
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(this.service.State, Is.SameAs(SessionState.Closed));
+                Assert.That(mutation.FirstError.Code, Is.EqualTo(SessionErrors.NotOpenCode));
+            }
+
+            this.ExpectProjectPages();
+            var reopened = await this.service.OpenAsync(ServerAddress);
+            Assert.That(reopened.IsError, Is.False);
+        }
+
 
         private void VerifyWarning(Error error)
         {

@@ -125,6 +125,48 @@ namespace Mycelium.SDK.REST.Tests
             }
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task VerifyThatActiveCancellationUsesTheOwningToken(bool retire)
+        {
+            await using var queue = new OperationQueue();
+            using var lifetime = new CancellationTokenSource();
+            using var caller = new CancellationTokenSource();
+            var owner = retire ? lifetime : caller;
+            var work = queue.EnqueueAsync<int>(async token =>
+            {
+                await owner.CancelAsync();
+                token.ThrowIfCancellationRequested();
+                return 1;
+            }, lifetime.Token, caller.Token);
+
+            await Assert.ThatAsync(() => work.WaitAsync(Timeout), Throws.InstanceOf<OperationCanceledException>()
+                .With.Property(nameof(OperationCanceledException.CancellationToken)).EqualTo(owner.Token));
+            Assert.That(work.IsCanceled, Is.True);
+        }
+
+        [Test]
+        public async Task VerifyThatTransportCancellationDoesNotReplaceTheOriginalTimeout()
+        {
+            await using var queue = new OperationQueue();
+            var cause = new TimeoutException();
+            var timeout = new TaskCanceledException("Request timed out", cause, new CancellationToken(true));
+            var failed = queue.EnqueueAsync(_ => Task.FromException<int>(timeout), CancellationToken.None);
+            var following = queue.EnqueueAsync(_ => Task.FromResult(42), CancellationToken.None);
+
+            await Assert.ThatAsync(() => failed.WaitAsync(Timeout), Throws.Exception.SameAs(timeout));
+            var next = await following.WaitAsync(Timeout);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(failed.IsFaulted, Is.True);
+                Assert.That(failed.Exception.InnerException.Message, Is.EqualTo(timeout.Message));
+                Assert.That(failed.Exception.InnerException.InnerException, Is.SameAs(cause));
+                Assert.That(next, Is.EqualTo(42));
+            }
+        }
+
+
         [Test]
         public async Task VerifyThatFaultsAndCancellationDoNotStopTheReader()
         {

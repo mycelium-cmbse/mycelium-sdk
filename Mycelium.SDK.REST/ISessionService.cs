@@ -35,10 +35,14 @@ namespace Mycelium.SDK.REST
         /// </summary>
         Uri ServerAddress { get; }
 
-        /// <summary>Gets the last synchronized project and commit, or null when no commit is loaded.</summary>
+        /// <summary>
+        /// Gets the last synchronized project and commit, or null when no commit is loaded.
+        /// </summary>
         (Guid ProjectId, Guid CommitId)? CurrentCommit { get; }
 
-        /// <summary>Runs a mutation on the session reader, publishing each native revision before its call returns.</summary>
+        /// <summary>
+        /// Runs a mutation on the session reader, publishing each native revision before its call returns.
+        /// </summary>
         /// <typeparam name="T">The result of the mutation.</typeparam>
         /// <param name="mutation">A callback that uses only the supplied context for model work.</param>
         /// <param name="cancellationToken">The caller's admission and retrieval token.</param>

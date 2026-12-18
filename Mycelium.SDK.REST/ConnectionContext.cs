@@ -23,25 +23,39 @@ namespace Mycelium.SDK.REST
 
     using SySML2.NET.REST;
 
-    /// <summary>Pins a client to its opening. Read callbacks enqueue mutations; reader callbacks run them in place.</summary>
+    /// <summary>
+    /// Pins a client to its opening. Read callbacks enqueue mutations; reader callbacks run them in place.
+    /// </summary>
     internal sealed class ConnectionContext : ISessionContext
     {
-        /// <summary>The publisher of the connection and model revision.</summary>
+        /// <summary>
+        /// The publisher of the connection and model revision.
+        /// </summary>
         private readonly SessionService owner;
 
-        /// <summary>The native session, accessed for mutations only on the reader.</summary>
+        /// <summary>
+        /// The native session, accessed for mutations only on the reader.
+        /// </summary>
         private readonly ISession session;
 
-        /// <summary>The reader's linked cancellation token, absent on page and command contexts.</summary>
+        /// <summary>
+        /// The reader's linked cancellation token, absent on page and command contexts.
+        /// </summary>
         private readonly CancellationToken? readerToken;
 
-        /// <summary>Direct calls must not overlap or outlive the queue item, even if a callback forgets to await one.</summary>
+        /// <summary>
+        /// Direct calls must not overlap or outlive the queue item, even if a callback forgets to await one.
+        /// </summary>
         private TaskCompletionSource<bool> active;
 
-        /// <summary>Prevents an escaped reader context from running another mutation.</summary>
+        /// <summary>
+        /// Prevents an escaped reader context from running another mutation.
+        /// </summary>
         private volatile bool expired;
 
-        /// <summary>Creates a context pinned to the original client.</summary>
+        /// <summary>
+        /// Creates a context pinned to the original client.
+        /// </summary>
         /// <param name="owner">The owning session.</param>
         /// <param name="session">The native model owner.</param>
         /// <param name="lifetime">The connection token.</param>
@@ -55,26 +69,40 @@ namespace Mycelium.SDK.REST
             this.readerToken = readerToken;
         }
 
-        /// <summary>Gets the cancellation token for this opening.</summary>
+        /// <summary>
+        /// Gets the cancellation token for this opening.
+        /// </summary>
         internal CancellationToken Lifetime { get; }
 
-        /// <summary>Gets the original client, never its replacement.</summary>
+        /// <summary>
+        /// Gets the original client, never its replacement.
+        /// </summary>
         public IPsmApiClient Client { get; }
 
-        /// <summary>Gets the assembler while the connection owns it.</summary>
+        /// <summary>
+        /// Gets the assembler while the connection owns it.
+        /// </summary>
         /// <exception cref="InvalidOperationException">The context has been retired.</exception>
         public IAssembler Assembler => this.Revision != null ? this.session.Assembler : throw new InvalidOperationException("The session is closed.");
 
-        /// <summary>Gets the currently published branch on this connection.</summary>
+        /// <summary>
+        /// Gets the currently published branch on this connection.
+        /// </summary>
         public (Guid ProjectId, Guid BranchId)? CurrentBranch => this.Revision?.Branch;
 
-        /// <summary>Gets the currently published commit on this connection.</summary>
+        /// <summary>
+        /// Gets the currently published commit on this connection.
+        /// </summary>
         public (Guid ProjectId, Guid CommitId)? CurrentCommit => this.Revision?.Commit;
 
-        /// <summary>Gets the last publication belonging to this opening only.</summary>
+        /// <summary>
+        /// Gets the last publication belonging to this opening only.
+        /// </summary>
         private SessionState Revision => !this.expired && this.owner.State is { Context: not null } current && current.Lifetime == this.Lifetime ? current : null;
 
-        /// <summary>Runs branch loading after previously admitted model operations.</summary>
+        /// <summary>
+        /// Runs branch loading after previously admitted model operations.
+        /// </summary>
         /// <param name="projectId">The project identity.</param>
         /// <param name="branchId">The branch identity.</param>
         /// <param name="cancellationToken">The caller's token.</param>
@@ -89,7 +117,9 @@ namespace Mycelium.SDK.REST
             return this.LoadAsync(token => this.session.LoadBranchHead(projectId, branchId, token), cancellationToken);
         }
 
-        /// <summary>Runs detached loading and clears the branch target on successful completion.</summary>
+        /// <summary>
+        /// Runs detached loading and clears the branch target on successful completion.
+        /// </summary>
         /// <param name="projectId">The project identity.</param>
         /// <param name="commitId">The commit identity.</param>
         /// <param name="cancellationToken">The caller's token.</param>
@@ -104,7 +134,9 @@ namespace Mycelium.SDK.REST
             return this.LoadAsync(token => this.session.LoadCommit(projectId, commitId, token), cancellationToken);
         }
 
-        /// <summary>Runs a native commit application and publishes its revision without synthesizing a transport notification.</summary>
+        /// <summary>
+        /// Runs a native commit application and publishes its revision without synthesizing a transport notification.
+        /// </summary>
         /// <param name="projectId">The loaded project identifier.</param>
         /// <param name="branchId">The branch the commit belongs to.</param>
         /// <param name="commitId">The commit to apply.</param>
@@ -122,7 +154,9 @@ namespace Mycelium.SDK.REST
             return this.RunAsync(token => this.session.ApplyCommit(projectId, branchId, commitId, parentIds, token), cancellationToken);
         }
 
-        /// <summary>Restricts direct native calls to the duration of a queued callback.</summary>
+        /// <summary>
+        /// Restricts direct native calls to the duration of a queued callback.
+        /// </summary>
         /// <typeparam name="T">The callback result.</typeparam>
         /// <param name="mutation">The mutation to run.</param>
         /// <param name="token">The linked operation token.</param>
@@ -145,7 +179,9 @@ namespace Mycelium.SDK.REST
             }
         }
 
-        /// <summary>Adapts a native load to the common mutation path.</summary>
+        /// <summary>
+        /// Adapts a native load to the common mutation path.
+        /// </summary>
         /// <param name="load">The branch or commit load.</param>
         /// <param name="caller">The caller token.</param>
         /// <returns>The completion of loading.</returns>
@@ -158,7 +194,9 @@ namespace Mycelium.SDK.REST
             }, caller);
         }
 
-        /// <summary>Executes directly only within the queued callback, never waiting on the same reader.</summary>
+        /// <summary>
+        /// Executes directly only within the queued callback, never waiting on the same reader.
+        /// </summary>
         /// <typeparam name="T">The native result type.</typeparam>
         /// <param name="operation">The native operation.</param>
         /// <param name="caller">The caller token.</param>
@@ -193,7 +231,9 @@ namespace Mycelium.SDK.REST
                 : this.owner.EnqueueAsync(ExecuteAsync, this.Lifetime, caller);
         }
 
-        /// <summary>Rejects parallel calls and keeps the reader until the native operation finishes.</summary>
+        /// <summary>
+        /// Rejects parallel calls and keeps the reader until the native operation finishes.
+        /// </summary>
         /// <typeparam name="T">The native result type.</typeparam>
         /// <param name="execute">The native call including publication.</param>
         /// <param name="reader">The reader lifetime and original caller's cancellation.</param>

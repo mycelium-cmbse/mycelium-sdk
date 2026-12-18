@@ -21,19 +21,29 @@ namespace Mycelium.SDK.REST
 
     using SySML2.NET.REST;
 
-    /// <summary>Applies transport notifications to the branch loaded by the session.</summary>
+    /// <summary>
+    /// Applies transport notifications to the branch loaded by the session.
+    /// </summary>
     public sealed class ModelChangeNotifierService : IModelChangeNotifierService
     {
-        /// <summary>The session that owns the queue and model.</summary>
+        /// <summary>
+        /// The session that owns the queue and model.
+        /// </summary>
         private readonly ISessionService session;
 
-        /// <summary>Reports failures of individual subscribers.</summary>
+        /// <summary>
+        /// Reports failures of individual subscribers.
+        /// </summary>
         private readonly ILogger<ModelChangeNotifierService> logger;
 
-        /// <summary>Delivers each notification to its independently guarded subscribers.</summary>
+        /// <summary>
+        /// Delivers each notification to its independently guarded subscribers.
+        /// </summary>
         private event Action<ModelChangeNotification> applied;
 
-        /// <summary>Creates a notifier for one session.</summary>
+        /// <summary>
+        /// Creates a notifier for one session.
+        /// </summary>
         /// <param name="session">The borrowed model session.</param>
         /// <param name="logger">The subscriber failure logger.</param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
@@ -44,18 +54,25 @@ namespace Mycelium.SDK.REST
             this.Applied = Observable.Create<ModelChangeNotification>(this.Subscribe);
         }
 
-        /// <summary>Gets the head of the last published revision.</summary>
+        /// <summary>
+        /// Gets the head of the last published revision.
+        /// </summary>
         public Guid? LocalHead => this.session.CurrentCommit?.CommitId;
 
-        /// <summary>Gets notifications delivered after publication and before the next mutation.</summary>
+        /// <summary>
+        /// Gets notifications delivered after publication and before the next mutation.
+        /// </summary>
         /// <remarks>
-        /// A subscriber exception is logged and delivery continues. Closing the session retires the revision immediately:
+        /// If a subscriber throws, Rx detaches that subscription. The exception is logged and delivery continues to the remaining subscribers.
+        /// Closing the session retires the revision immediately:
         /// later subscribers skip that notification, but the result remains applied.
         /// Subscribers may enqueue work but must not block waiting for the queue.
         /// </remarks>
         public IObservable<ModelChangeNotification> Applied { get; }
 
-        /// <summary>Applies one notification in session order.</summary>
+        /// <summary>
+        /// Applies one notification in session order.
+        /// </summary>
         /// <param name="notification">The transport-delivered change.</param>
         /// <param name="cancellationToken">The admission and retrieval cancellation token.</param>
         /// <returns>The application disposition or a session, scope or payload error.</returns>
@@ -97,7 +114,9 @@ namespace Mycelium.SDK.REST
             }, cancellationToken).ConfigureAwait(false);
         }
 
-        /// <summary>Isolates one subscriber from the others and from the application result.</summary>
+        /// <summary>
+        /// Isolates one subscriber from the others and from the application result.
+        /// </summary>
         /// <param name="observer">The subscriber.</param>
         /// <returns>The subscription owned by the caller.</returns>
         private IDisposable Subscribe(IObserver<ModelChangeNotification> observer)

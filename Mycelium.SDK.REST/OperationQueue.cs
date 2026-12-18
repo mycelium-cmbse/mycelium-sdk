@@ -17,35 +17,51 @@ namespace Mycelium.SDK.REST
     using System.Threading;
     using System.Threading.Tasks;
 
-    /// <summary>Runs asynchronous operations in admission order on one reader, isolating individual failures.</summary>
+    /// <summary>
+    /// Runs asynchronous operations in admission order on one reader, isolating individual failures.
+    /// </summary>
     internal sealed class OperationQueue : IAsyncDisposable
     {
-        /// <summary>Serializes producers, never the work or its continuations.</summary>
+        /// <summary>
+        /// Serializes producers, never the work or its continuations.
+        /// </summary>
 #if NET9_0_OR_GREATER
         private readonly Lock admission = new();
 #else
         private readonly object admission = new();
 #endif
 
-        /// <summary>Cold operations started only by the reader.</summary>
+        /// <summary>
+        /// Cold operations started only by the reader.
+        /// </summary>
         private readonly Subject<IObservable<Unit>> pending = new();
 
-        /// <summary>The single subscription that drains accepted work.</summary>
+        /// <summary>
+        /// The single subscription that drains accepted work.
+        /// </summary>
         private readonly IDisposable reader;
 
-        /// <summary>Completes once the reader has released the queue.</summary>
+        /// <summary>
+        /// Completes once the reader has released the queue.
+        /// </summary>
         private readonly TaskCompletionSource<bool> drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        /// <summary>Whether the queue has stopped accepting work.</summary>
+        /// <summary>
+        /// Whether the queue has stopped accepting work.
+        /// </summary>
         private bool stopped;
 
-        /// <summary>Starts the single reader.</summary>
+        /// <summary>
+        /// Starts the single reader.
+        /// </summary>
         public OperationQueue()
         {
             this.reader = this.pending.ObserveOn(TaskPoolScheduler.Default).Concat().Subscribe(_ => { }, this.Complete);
         }
 
-        /// <summary>Orders a synchronous admission decision and its submissions relative to other producers.</summary>
+        /// <summary>
+        /// Orders a synchronous admission decision and its submissions relative to other producers.
+        /// </summary>
         /// <typeparam name="T">The result of admission.</typeparam>
         /// <param name="admit">The short decision, which must not wait for the reader or invoke external callbacks.</param>
         /// <returns>The admission result, without waiting for any work it submitted.</returns>
@@ -57,7 +73,9 @@ namespace Mycelium.SDK.REST
             }
         }
 
-        /// <summary>Queues work. Cancellation skips pending work and signals active work without abandoning its completion.</summary>
+        /// <summary>
+        /// Queues work. Cancellation skips pending work and signals active work without abandoning its completion.
+        /// </summary>
         /// <typeparam name="T">The operation result.</typeparam>
         /// <param name="operation">The work to run on the reader.</param>
         /// <param name="lifetime">The lifetime shared by related operations.</param>
@@ -97,9 +115,9 @@ namespace Mycelium.SDK.REST
                         linked.Token.ThrowIfCancellationRequested();
                         completion.TrySetResult(await operation(linked.Token).ConfigureAwait(false));
                     }
-                    catch (OperationCanceledException exception) when (exception.CancellationToken.IsCancellationRequested)
+                    catch (OperationCanceledException) when (caller.IsCancellationRequested || lifetime.IsCancellationRequested)
                     {
-                        completion.TrySetCanceled(caller.IsCancellationRequested ? caller : exception.CancellationToken);
+                        completion.TrySetCanceled(caller.IsCancellationRequested ? caller : lifetime);
                     }
                     catch (Exception exception)
                     {
@@ -111,7 +129,9 @@ namespace Mycelium.SDK.REST
             }
         }
 
-        /// <summary>Stops admission and drains all previously admitted operations.</summary>
+        /// <summary>
+        /// Stops admission and drains all previously admitted operations.
+        /// </summary>
         /// <returns>The same shutdown completion for every caller.</returns>
         public ValueTask DisposeAsync()
         {
@@ -119,7 +139,9 @@ namespace Mycelium.SDK.REST
             return new ValueTask(this.drained.Task);
         }
 
-        /// <summary>Ends admission without waiting for the active operation.</summary>
+        /// <summary>
+        /// Ends admission without waiting for the active operation.
+        /// </summary>
         internal void Stop()
         {
             lock (this.admission)
@@ -132,7 +154,9 @@ namespace Mycelium.SDK.REST
             }
         }
 
-        /// <summary>Releases the subscription after the last operation completes.</summary>
+        /// <summary>
+        /// Releases the subscription after the last operation completes.
+        /// </summary>
         private void Complete()
         {
             this.reader.Dispose();

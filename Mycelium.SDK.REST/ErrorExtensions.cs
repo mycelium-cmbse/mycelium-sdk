@@ -13,13 +13,17 @@ namespace Mycelium.SDK.REST
 
     using ErrorOr;
 
-    /// <summary>Retrieves the original exception from a session error.</summary>
+    /// <summary>
+    /// Retrieves the original exception from a session error.
+    /// </summary>
     public static class ErrorExtensions
     {
         /// <param name="error">The session error.</param>
         extension(Error error)
         {
-            /// <summary>Tries to retrieve the cause when it has the requested type.</summary>
+            /// <summary>
+            /// Tries to retrieve the cause when it has the requested type.
+            /// </summary>
             /// <typeparam name="TException">The exception type to match.</typeparam>
             /// <param name="exception">The original exception, or null when absent or of another type.</param>
             /// <returns>Whether a matching exception was found.</returns>

@@ -19,7 +19,7 @@ namespace Mycelium.SDK.REST.Tests
 
     using ErrorOr;
 
-    using Microsoft.Extensions.Logging.Abstractions;
+    using Microsoft.Extensions.Logging;
 
     using Moq;
 
@@ -61,6 +61,8 @@ namespace Mycelium.SDK.REST.Tests
 
         private Mock<IPsmApiClient> client;
 
+        private Mock<ILogger<SessionService>> logger;
+
         private SessionService session;
 
         private CommitService service;
@@ -79,7 +81,8 @@ namespace Mycelium.SDK.REST.Tests
             this.connection.SetupGet(connection => connection.Client).Returns(this.client.Object);
             this.connection.Setup(connection => connection.Open(ServerAddress, It.IsAny<CancellationToken>())).ReturnsAsync(new PagedResult<Project>());
             this.connection.Setup(connection => connection.Close());
-            this.session = new SessionService(this.connection.Object, NullLogger<SessionService>.Instance);
+            this.logger = new Mock<ILogger<SessionService>>();
+            this.session = new SessionService(this.connection.Object, this.logger.Object);
             this.service = new CommitService(this.session);
         }
 
@@ -287,6 +290,53 @@ namespace Mycelium.SDK.REST.Tests
 
             sessionMock.VerifyNoOtherCalls();
         }
+
+        [Test]
+        public async Task VerifyThatRetiringDuringSubmissionPreservesTimeoutOrCallerCancellation([Values] bool reopen, [Values] bool cancelCaller)
+        {
+            await this.session.OpenAsync(ServerAddress);
+            using var caller = new CancellationTokenSource();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            this.logger.Setup(x => x.IsEnabled(LogLevel.Warning)).Returns(true);
+            var response = new TaskCompletionSource<Commit>(TaskCreationOptions.RunContinuationsAsynchronously);
+            this.client.Setup(client => client.PostCommitByProjectAsync(this.projectId, It.IsAny<CommitRequest>(), this.branchId, null, caller.Token))
+                .Callback(() => entered.SetResult()).Returns(response.Task);
+
+            var submitting = this.service.CommitAsync(this.projectId, this.branchId, CreateChanges(), "Edit", caller.Token);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            if (reopen)
+            {
+                var replacement = await this.session.OpenAsync(ServerAddress);
+                Assert.That(replacement.IsError, Is.False);
+            }
+            else
+            {
+                this.session.Close();
+            }
+
+            Assert.That(caller.IsCancellationRequested, Is.False);
+            if (cancelCaller)
+            {
+                await caller.CancelAsync();
+            }
+
+            var failure = cancelCaller
+                ? new TaskCanceledException("Caller cancelled", null, caller.Token)
+                : new TaskCanceledException("POST timed out", new TimeoutException(), new CancellationToken(true));
+            response.SetException(failure);
+            var result = await submitting.WaitAsync(TimeSpan.FromSeconds(10));
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.FirstError.Code, Is.EqualTo(cancelCaller ? SessionErrors.CancelledCode : SessionErrors.UnavailableCode));
+                Assert.That(result.FirstError.Metadata?[SessionErrors.ExceptionKey], Is.SameAs(failure));
+                this.logger.Verify(log => log.Log(LogLevel.Warning, It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), failure,
+                    It.IsAny<Func<It.IsAnyType, Exception, string>>()), cancelCaller ? Times.Never() : Times.Once());
+                this.client.Verify(client => client.PostCommitByProjectAsync(this.projectId, It.IsAny<CommitRequest>(), this.branchId, null, caller.Token), Times.Once);
+            }
+        }
+
 
         [Test]
         public async Task VerifyThatAConfirmedCommitIsReturnedOnceEvenWhenTheConnectionClosesBeforeCompletion()

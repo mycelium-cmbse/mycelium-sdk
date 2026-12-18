@@ -15,22 +15,34 @@ namespace Mycelium.SDK.REST
 
     using Mycelium.SDK.Library;
 
-    /// <summary>Identifies a committed model change without retaining its data-transfer payloads.</summary>
+    /// <summary>
+    /// Identifies a committed model change without retaining its data-transfer payloads.
+    /// </summary>
     public sealed class ModelChangeNotification
     {
-        /// <summary>Gets the project whose model changed.</summary>
+        /// <summary>
+        /// Gets the project whose model changed.
+        /// </summary>
         public Guid ProjectId { get; }
 
-        /// <summary>Gets the branch on which the commit was announced.</summary>
+        /// <summary>
+        /// Gets the branch on which the commit was announced.
+        /// </summary>
         public Guid BranchId { get; }
 
-        /// <summary>Gets the immutable commit identity used for deduplication.</summary>
+        /// <summary>
+        /// Gets the immutable commit identity used for deduplication.
+        /// </summary>
         public Guid CommitId { get; }
 
-        /// <summary>Gets the commit parents supplied by the transport.</summary>
+        /// <summary>
+        /// Gets the commit parents supplied by the transport.
+        /// </summary>
         public IReadOnlyList<Guid> Parents { get; }
 
-        /// <summary>Creates a notification with an owned, read-only copy of its parent identities.</summary>
+        /// <summary>
+        /// Creates a notification with an owned, read-only copy of its parent identities.
+        /// </summary>
         /// <param name="projectId">The project identity.</param>
         /// <param name="branchId">The branch identity.</param>
         /// <param name="commitId">The commit identity.</param>

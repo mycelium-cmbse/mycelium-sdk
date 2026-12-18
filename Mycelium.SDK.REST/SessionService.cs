@@ -49,10 +49,14 @@ namespace Mycelium.SDK.REST
         /// </summary>
         private readonly ILogger<SessionService> logger;
 
-        /// <summary>The only reader of native lifecycle and model operations.</summary>
+        /// <summary>
+        /// The only reader of native lifecycle and model operations.
+        /// </summary>
         private readonly OperationQueue queue;
 
-        /// <summary>The connection and revision, always replaced together.</summary>
+        /// <summary>
+        /// The connection and revision, always replaced together.
+        /// </summary>
         private SessionState state = SessionState.Closed;
 
         /// <summary>
@@ -68,16 +72,24 @@ namespace Mycelium.SDK.REST
             this.queue = new OperationQueue();
         }
 
-        /// <summary>Gets one consistent snapshot without waiting for the reader.</summary>
+        /// <summary>
+        /// Gets one consistent snapshot without waiting for the reader.
+        /// </summary>
         internal SessionState State => Volatile.Read(ref this.state);
 
-        /// <summary>Gets the connected server address, or null while opening or disconnected.</summary>
+        /// <summary>
+        /// Gets the connected server address, or null while opening or disconnected.
+        /// </summary>
         public Uri ServerAddress => this.State.ServerAddress;
 
-        /// <summary>Gets the last synchronized project and commit, or null when no commit is loaded.</summary>
+        /// <summary>
+        /// Gets the last synchronized project and commit, or null when no commit is loaded.
+        /// </summary>
         public (Guid ProjectId, Guid CommitId)? CurrentCommit => this.State.Commit;
 
-        /// <summary>Retires the previous connection and queues opening on the native reader.</summary>
+        /// <summary>
+        /// Retires the previous connection and queues opening on the native reader.
+        /// </summary>
         /// <param name="serverAddress">The absolute server address.</param>
         /// <param name="cancellationToken">The admission and request cancellation token.</param>
         /// <returns>The projects or a session error.</returns>
@@ -92,6 +104,7 @@ namespace Mycelium.SDK.REST
                 throw new ArgumentException("The address of the server must be absolute.", nameof(serverAddress));
             }
 
+            SessionState opening = null;
             SessionState retired = null;
             var work = this.queue.Admit(() =>
             {
@@ -100,16 +113,18 @@ namespace Mycelium.SDK.REST
                     return Task.FromResult<ErrorOr<IReadOnlyList<Project>>>(SessionState.Disposed.DisconnectedError);
                 }
 
-                var opening = SessionState.Opening();
+                opening = SessionState.Opening();
                 retired = this.ReplaceConnection(opening);
                 return this.RunAsync(opening, token => this.OpenCoreAsync(address, opening, token), cancellationToken);
             });
 
             retired?.Cancel(this.logger);
-            return work;
+            return this.CompleteOpeningAsync(opening, work);
         }
 
-        /// <summary>Reads the projects of the current connection without queuing a mutation.</summary>
+        /// <summary>
+        /// Reads the projects of the current connection without queuing a mutation.
+        /// </summary>
         /// <param name="queryParameters">The first page parameters, read without mutation.</param>
         /// <param name="cancellationToken">The admission and request cancellation token.</param>
         /// <returns>The project list or a session error.</returns>
@@ -119,7 +134,9 @@ namespace Mycelium.SDK.REST
                 (parameters, pageToken) => context.Client.GetProjectsAsync(parameters, cancellationToken: pageToken), queryParameters, token), cancellationToken);
         }
 
-        /// <summary>Reads one project from the current connection.</summary>
+        /// <summary>
+        /// Reads one project from the current connection.
+        /// </summary>
         /// <param name="projectId">The project identity.</param>
         /// <param name="cancellationToken">The admission and request cancellation token.</param>
         /// <returns>The project or a session error.</returns>
@@ -135,7 +152,9 @@ namespace Mycelium.SDK.REST
             return read;
         }
 
-        /// <summary>Reads all pages on the original connection outside the mutation queue.</summary>
+        /// <summary>
+        /// Reads all pages on the original connection outside the mutation queue.
+        /// </summary>
         /// <typeparam name="T">The response record type.</typeparam>
         /// <param name="page">The page callback may await queued model operations on its connection-bound context.</param>
         /// <param name="queryParameters">The first page parameters, read without mutation.</param>
@@ -150,7 +169,9 @@ namespace Mycelium.SDK.REST
                 queryParameters ?? new QueryParameters(), token), cancellationToken);
         }
 
-        /// <summary>Runs a callback outside the reader on a connection-bound context. Its model operations enter the queue.</summary>
+        /// <summary>
+        /// Runs a callback outside the reader on a connection-bound context. Its model operations enter the queue.
+        /// </summary>
         /// <remarks>A completed command remains successful if the connection retires before its result is returned.</remarks>
         /// <param name="operation">The callback to run.</param>
         /// <param name="cancellationToken">The caller's token.</param>
@@ -167,7 +188,9 @@ namespace Mycelium.SDK.REST
             }, cancellationToken, true);
         }
 
-        /// <summary>Runs a mutation on the session reader, publishing each native revision before its call returns.</summary>
+        /// <summary>
+        /// Runs a mutation on the session reader, publishing each native revision before its call returns.
+        /// </summary>
         /// <typeparam name="T">The result of the mutation.</typeparam>
         /// <param name="mutation">A callback that uses only the supplied context for model work.</param>
         /// <param name="cancellationToken">The caller's admission and retrieval token.</param>
@@ -198,13 +221,19 @@ namespace Mycelium.SDK.REST
             }, cancellationToken);
         }
 
-        /// <summary>Retires the connection immediately and schedules native closure behind active model work.</summary>
+        /// <summary>
+        /// Retires the connection immediately and schedules native closure behind active model work.
+        /// </summary>
         public void Close() => this.Retire(false);
 
-        /// <summary>Stops admission and retires the connection without blocking a subscriber.</summary>
+        /// <summary>
+        /// Stops admission and retires the connection without blocking a subscriber.
+        /// </summary>
         public void Dispose() => this.Retire(true);
 
-        /// <summary>Retires the connection and waits for the reader to drain.</summary>
+        /// <summary>
+        /// Retires the connection and waits for the reader to drain.
+        /// </summary>
         /// <returns>Completion of all previously admitted work and native cleanup.</returns>
         public ValueTask DisposeAsync()
         {
@@ -212,7 +241,9 @@ namespace Mycelium.SDK.REST
             return this.queue.DisposeAsync();
         }
 
-        /// <summary>Atomically withdraws the published connection and reserves its cleanup before any subsequent opening.</summary>
+        /// <summary>
+        /// Atomically withdraws the published connection and reserves its cleanup before any subsequent opening.
+        /// </summary>
         /// <param name="dispose">Whether the transition is permanent.</param>
         private void Retire(bool dispose)
         {
@@ -235,7 +266,9 @@ namespace Mycelium.SDK.REST
             retired?.Cancel(this.logger);
         }
 
-        /// <summary>Exchanges the lifetime during admission. Cancellation happens outside admission.</summary>
+        /// <summary>
+        /// Exchanges the lifetime during admission. Cancellation happens outside admission.
+        /// </summary>
         /// <param name="next">The next opening or disconnected state.</param>
         /// <returns>The state whose cancellation source the caller now owns.</returns>
         private SessionState ReplaceConnection(SessionState next)
@@ -249,7 +282,28 @@ namespace Mycelium.SDK.REST
             return previous;
         }
 
-        /// <summary>Opens the native client and publishes it only if the connection has not been retired.</summary>
+        /// <summary>
+        /// Retires an unsuccessful opening after error classification, including cancellation before the reader starts.
+        /// </summary>
+        /// <param name="opening">The reserved opening, or null if the service was already disposed.</param>
+        /// <param name="work">The classified result of the opening attempt.</param>
+        /// <returns>The original result, without replacing a newer connection or a terminal state.</returns>
+        private async Task<ErrorOr<IReadOnlyList<Project>>> CompleteOpeningAsync(SessionState opening, Task<ErrorOr<IReadOnlyList<Project>>> work)
+        {
+            var result = await work.ConfigureAwait(false);
+
+            if (result.IsError && opening != null)
+            {
+                var failed = this.queue.Admit(() => this.State == opening ? this.ReplaceConnection(SessionState.Closed) : null);
+                failed?.Cancel(this.logger);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Opens the native client and publishes it only if the connection has not been retired.
+        /// </summary>
         /// <param name="address">The absolute server address.</param>
         /// <param name="opening">The connection being opened.</param>
         /// <param name="token">The linked request token.</param>
@@ -292,7 +346,9 @@ namespace Mycelium.SDK.REST
             return projects.ToErrorOr();
         }
 
-        /// <summary>Closes the native session after active assembly completes.</summary>
+        /// <summary>
+        /// Closes the native session after active assembly completes.
+        /// </summary>
         /// <param name="address">The retired server address, if published.</param>
         /// <returns>The completion of native closure.</returns>
         private ErrorOr<Success> CloseNative(Uri address)
@@ -314,12 +370,16 @@ namespace Mycelium.SDK.REST
             }
         }
 
-        /// <summary>Describes a server without credentials or query parameters.</summary>
+        /// <summary>
+        /// Describes a server without credentials or query parameters.
+        /// </summary>
         /// <param name="address">The server address.</param>
         /// <returns>The address for logging.</returns>
         private static string Describe(Uri address) => address.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
 
-        /// <summary>Runs a request against its original connection without occupying the mutation queue.</summary>
+        /// <summary>
+        /// Runs a request against its original connection without occupying the mutation queue.
+        /// </summary>
         /// <typeparam name="T">The type of the response.</typeparam>
         /// <param name="request">The request bound to the captured context.</param>
         /// <param name="caller">The caller's token.</param>
@@ -335,12 +395,14 @@ namespace Mycelium.SDK.REST
                 return current.DisconnectedError;
             }
 
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(context.Lifetime, caller);
+            CancellationToken requestToken = default;
 
             try
             {
-                linked.Token.ThrowIfCancellationRequested();
-                var result = await request(context, linked.Token).ConfigureAwait(false);
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(context.Lifetime, caller);
+                requestToken = linked.Token;
+                requestToken.ThrowIfCancellationRequested();
+                var result = await request(context, requestToken).ConfigureAwait(false);
 
                 if (command || this.State.Context == context)
                 {
@@ -349,7 +411,7 @@ namespace Mycelium.SDK.REST
             }
             catch (Exception exception)
             {
-                if (this.State.Context == context || (command && (exception is not OperationCanceledException || caller.IsCancellationRequested)))
+                if (this.State.Context == context || (command && !IsRetirement(exception, context.Lifetime, requestToken, caller)))
                 {
                     return this.ToError(exception, caller);
                 }
@@ -363,7 +425,28 @@ namespace Mycelium.SDK.REST
             return this.State.Context == null ? SessionErrors.NotOpen : SessionErrors.Stale;
         }
 
-        /// <summary>Runs work only on its original connection, mapping retirement separately from caller cancellation.</summary>
+        /// <summary>
+        /// Recognizes cancellation by the retired connection, not an independent timeout or a failure inside the command.
+        /// </summary>
+        /// <param name="exception">The failure observed after retirement.</param>
+        /// <param name="lifetime">The retired connection token.</param>
+        /// <param name="requestToken">The linked token, or the default token if linking failed.</param>
+        /// <param name="caller">The original caller token.</param>
+        /// <returns>Whether retirement prevented linking or cancelled the command.</returns>
+        private static bool IsRetirement(Exception exception, CancellationToken lifetime, CancellationToken requestToken, CancellationToken caller)
+        {
+            return exception switch
+            {
+                ObjectDisposedException => !requestToken.CanBeCanceled && lifetime.IsCancellationRequested,
+                OperationCanceledException cancelled => !caller.IsCancellationRequested &&
+                    (cancelled.CancellationToken == lifetime || cancelled.CancellationToken == requestToken),
+                _ => false
+            };
+        }
+
+        /// <summary>
+        /// Runs work only on its original connection, mapping retirement separately from caller cancellation.
+        /// </summary>
         /// <typeparam name="T">The result type.</typeparam>
         /// <param name="current">The admitted lifetime.</param>
         /// <param name="work">The operation to execute.</param>
@@ -381,7 +464,9 @@ namespace Mycelium.SDK.REST
             }
         }
 
-        /// <summary>Checks the connection again at execution, even if cancellation callbacks have not yet run.</summary>
+        /// <summary>
+        /// Checks the connection again at execution, even if cancellation callbacks have not yet run.
+        /// </summary>
         /// <typeparam name="T">The result type.</typeparam>
         /// <param name="work">The work to run on the reader.</param>
         /// <param name="lifetime">The pinned connection lifetime.</param>
@@ -408,7 +493,9 @@ namespace Mycelium.SDK.REST
             });
         }
 
-        /// <summary>Publishes only if the exact starting revision is still current.</summary>
+        /// <summary>
+        /// Publishes only if the exact starting revision is still current.
+        /// </summary>
         /// <param name="revision">The revision before the native call.</param>
         internal void Publish(SessionState revision)
         {
@@ -418,7 +505,9 @@ namespace Mycelium.SDK.REST
             }
         }
 
-        /// <summary>Logs the classified outcome without changing its exception metadata.</summary>
+        /// <summary>
+        /// Logs the classified outcome without changing its exception metadata.
+        /// </summary>
         /// <param name="exception">The original failure.</param>
         /// <param name="cancellationToken">The caller's token.</param>
         /// <returns>The session error.</returns>

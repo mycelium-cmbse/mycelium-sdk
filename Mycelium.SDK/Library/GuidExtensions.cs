@@ -35,20 +35,26 @@ namespace Mycelium.SDK.Library
             }
         }
 
-        /// <param name="namespaceId">The UUID of the name space.</param>
-        extension(Guid namespaceId)
+        /// <param name="identifier">The identifier to validate.</param>
+        extension(Guid identifier)
         {
-            /// <summary>Rejects an empty identifier.</summary>
+            /// <summary>
+            /// Rejects an empty identifier.
+            /// </summary>
             /// <param name="parameterName">The parameter that supplied the identifier.</param>
             /// <exception cref="ArgumentException">The identifier is empty.</exception>
             public void ThrowIfEmpty(string parameterName)
             {
-                if (namespaceId == Guid.Empty)
+                if (identifier == Guid.Empty)
                 {
                     throw new ArgumentException("The identity must not be empty.", parameterName);
                 }
             }
+        }
 
+        /// <param name="namespaceId">The UUID of the name space.</param>
+        extension(Guid namespaceId)
+        {
             /// <summary>
             /// Creates the version 5 UUID of a name within this name space.
             /// </summary>
