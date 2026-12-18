@@ -17,8 +17,8 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
 
     /// <summary>
     /// Generates one Functional Data service per Fabric class, abstract classes included, following the UML generalizations down from the base
-    /// service that Fabric hand-writes, and the service provider that resolves the service of a concrete class kind or of an object by its exact
-    /// DTO class.
+    /// service that Fabric hand-writes, the service provider that resolves the service of a concrete class kind or of an object by its exact
+    /// DTO class, and the service registration that registers the service of each concrete class once under both of its interfaces.
     /// </summary>
     public sealed class UmlServiceGenerator : UmlHandleBarsGenerator
     {
@@ -38,13 +38,24 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         private const string ServiceProviderFileName = "ThingServiceProvider.cs";
 
         /// <summary>
-        /// Renders the complete batch of services and their provider and only then writes it to the output directory.
+        /// The registered template used for the service registration.
+        /// </summary>
+        private const string ServiceRegistrationTemplateName = "service-registration-uml-template";
+
+        /// <summary>
+        /// The filename of the service registration.
+        /// </summary>
+        private const string ServiceRegistrationFileName = "ThingServiceCollectionExtensions.cs";
+
+        /// <summary>
+        /// Renders the complete batch of services, their provider and their registration and only then writes it to the output directory.
         /// </summary>
         /// <param name="xmiReaderResult">
         /// The parsed UML model from which the Fabric package is selected.
         /// </param>
         /// <param name="outputDirectory">
-        /// The staging directory to which one <c>&lt;Class&gt;Service.cs</c> per class and <c>ThingServiceProvider.cs</c> are written.
+        /// The staging directory to which one <c>&lt;Class&gt;Service.cs</c> per class, <c>ThingServiceProvider.cs</c> and
+        /// <c>ThingServiceCollectionExtensions.cs</c> are written.
         /// </param>
         /// <returns>
         /// A task representing the asynchronous generation operation.
@@ -71,6 +82,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
             var generatedFiles = payload.Classes
                 .Select(umlClass => this.RenderService(umlClass, payload.Classes))
                 .Append(this.RenderServiceProvider(concreteClasses))
+                .Append(this.RenderServiceRegistration(concreteClasses))
                 .OrderBy(generatedFile => generatedFile.FileName, StringComparer.Ordinal)
                 .ToArray();
 
@@ -78,7 +90,8 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         }
 
         /// <summary>
-        /// Registers the class, property, named-element and string helper groups used by the service and service provider templates.
+        /// Registers the class, property, named-element and string helper groups used by the service, service provider and service registration
+        /// templates.
         /// </summary>
         /// <remarks>
         /// This method is invoked during base construction. Implementations
@@ -96,7 +109,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         }
 
         /// <summary>
-        /// Registers the templates used to render each service and the service provider.
+        /// Registers the templates used to render each service, the service provider and the service registration.
         /// </summary>
         /// <remarks>
         /// This method is invoked during base construction. Implementations
@@ -106,6 +119,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         {
             this.RegisterTemplate(ServiceTemplateName);
             this.RegisterTemplate(ServiceProviderTemplateName);
+            this.RegisterTemplate(ServiceRegistrationTemplateName);
         }
 
         /// <summary>
@@ -168,6 +182,22 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
             var generatedCode = this.CodeCleanup(this.Templates[ServiceProviderTemplateName](concreteClasses));
 
             return new GeneratedFile(ServiceProviderFileName, generatedCode);
+        }
+
+        /// <summary>
+        /// Renders the service registration over every concrete class without writing it.
+        /// </summary>
+        /// <param name="concreteClasses">
+        /// The concrete UML classes, in ordinal name order, whose services the registration registers.
+        /// </param>
+        /// <returns>
+        /// The <c>ThingServiceCollectionExtensions.cs</c> filename and its formatted source.
+        /// </returns>
+        private GeneratedFile RenderServiceRegistration(IReadOnlyCollection<IClass> concreteClasses)
+        {
+            var generatedCode = this.CodeCleanup(this.Templates[ServiceRegistrationTemplateName](concreteClasses));
+
+            return new GeneratedFile(ServiceRegistrationFileName, generatedCode);
         }
     }
 }

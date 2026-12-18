@@ -23,6 +23,8 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
     {
         private const string ServiceProviderFileName = "ThingServiceProvider.cs";
 
+        private const string ServiceRegistrationFileName = "ThingServiceCollectionExtensions.cs";
+
         private HashSet<string> classNames;
 
         private DirectoryInfo expectedDirectory;
@@ -68,6 +70,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
                 .Where(this.classNames.Contains)
                 .Select(className => $"{className}Service.cs")
                 .Append(ServiceProviderFileName)
+                .Append(ServiceRegistrationFileName)
                 .OrderBy(fileName => fileName, StringComparer.Ordinal)
                 .ToArray();
 
@@ -77,7 +80,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(goldenFileNames, Is.EqualTo(expectedFileNames), "The service golden set must contain exactly the representative classes and the service provider.");
+                Assert.That(goldenFileNames, Is.EqualTo(expectedFileNames), "The service golden set must contain exactly the representative classes, the service provider and the service registration.");
 
                 foreach (var fileName in expectedFileNames.Intersect(goldenFileNames, StringComparer.Ordinal))
                 {
@@ -128,6 +131,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.UmlHandleBarsGenerators
         private bool IsServiceFileName(string fileName)
         {
             return string.Equals(fileName, ServiceProviderFileName, StringComparison.Ordinal) ||
+                string.Equals(fileName, ServiceRegistrationFileName, StringComparison.Ordinal) ||
                 (fileName.EndsWith("Service.cs", StringComparison.Ordinal) && this.classNames.Contains(fileName[..^"Service.cs".Length]));
         }
     }
