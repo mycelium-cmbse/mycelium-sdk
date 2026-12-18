@@ -11,8 +11,13 @@ namespace Mycelium.SDK.REST
 {
     using System;
     using System.Collections.Generic;
+    using System.Net.Http;
+    using System.Text.Json;
+    using System.Threading;
 
     using ErrorOr;
+
+    using SysML2.NET.REST.Exceptions;
 
     /// <summary>
     /// The errors that the session and commit services return instead of throwing. An error caused by an exception carries
@@ -20,6 +25,20 @@ namespace Mycelium.SDK.REST
     /// </summary>
     public static class SessionErrors
     {
+        /// <summary>
+        /// Classifies a session failure, distinguishing caller cancellation from a timeout.
+        /// </summary>
+        /// <param name="exception">The original failure.</param>
+        /// <param name="cancellationToken">The caller's token.</param>
+        /// <returns>The session error retaining its cause.</returns>
+        public static Error FromException(Exception exception, CancellationToken cancellationToken) => exception switch
+        {
+            OperationCanceledException when cancellationToken.IsCancellationRequested => Cancelled(exception),
+            RepeatedPageCursorException => Unavailable(exception),
+            HttpRequestException or PsmApiException or JsonException or NotSupportedException or OperationCanceledException => Unavailable(exception),
+            _ => Failed(exception)
+        };
+
         /// <summary>
         /// The metadata key of the exception that caused an error.
         /// </summary>
@@ -59,6 +78,48 @@ namespace Mycelium.SDK.REST
         /// The code of the error returned when the server rejects a commit.
         /// </summary>
         public const string RejectedCode = "Session.Rejected";
+
+        /// <summary>
+        /// The code for work retired by connection closure.
+        /// </summary>
+        public const string ClosedCode = "Session.Closed";
+
+        /// <summary>
+        /// The code for a notification outside the loaded project or branch.
+        /// </summary>
+        public const string ModelScopeCode = "Model.Scope";
+
+        /// <summary>
+        /// The code for a rejected model delta.
+        /// </summary>
+        public const string InvalidDeltaCode = "Model.InvalidDelta";
+
+        /// <summary>
+        /// The code for a superseded model read.
+        /// </summary>
+        public const string StaleCode = "Model.Stale";
+
+        /// <summary>
+        /// Gets the failure for work retired by connection closure.
+        /// </summary>
+        public static Error Closed => Error.Failure(ClosedCode, "The session connection was closed.");
+
+        /// <summary>
+        /// Gets the conflict for a notification outside the loaded branch.
+        /// </summary>
+        public static Error ModelScope => Error.Conflict(ModelScopeCode, "The notification does not target the loaded session branch.");
+
+        /// <summary>
+        /// Creates a validation error for a rejected delta.
+        /// </summary>
+        /// <param name="exception">The native validation failure.</param>
+        /// <returns>The validation error with its cause.</returns>
+        public static Error InvalidDelta(Exception exception) => Error.Validation(InvalidDeltaCode, exception.Message, Metadata(exception));
+
+        /// <summary>
+        /// Gets the conflict for a read superseded by a change of revision.
+        /// </summary>
+        public static Error Stale => Error.Conflict(StaleCode, "The loaded revision changed during retrieval. Retry against the current head.");
 
         /// <summary>
         /// Gets the error returned when a commit has no change set or no pending changes.
