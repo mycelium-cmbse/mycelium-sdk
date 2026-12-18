@@ -2,7 +2,7 @@
 
 - [ ] I have written a descriptive pull-request title
 - [ ] I have verified that there are no overlapping [pull-requests](https://github.com/mycelium-cmbse/mycelium-sdk/pulls) open
-- [ ] I have verified that I am following the SysML2.NET [code style guidelines](https://raw.githubusercontent.com/mycelium-cmbse/mycelium-sdk/master/.github/CONTRIBUTING.md)
+- [ ] I have verified that I am following the Mycelium-SDK [code style guidelines](https://raw.githubusercontent.com/mycelium-cmbse/mycelium-sdk/master/.github/CONTRIBUTING.md)
 - [ ] I have provided test coverage for my change (where applicable)
 
 ### Description
