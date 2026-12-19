@@ -36,7 +36,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
             new Dictionary<string, Func<IServiceProvider, IThingService>>(StringComparer.Ordinal)
             {
             {{ #each this as | umlClass | }}
-                ["{{ umlClass.Name }}"] = serviceProvider => serviceProvider.GetRequiredService<I{{ umlClass.Name }}Service>(),
+                ["{{ umlClass.Name }}"] = serviceProvider => serviceProvider.GetRequiredService<IThingService<{{ #Class.WriteDtoInterfaceIdentifier umlClass }}>>(),
             {{ /each }}
             };
 
@@ -47,7 +47,7 @@ namespace Mycelium.Fabric.FunctionalDataServer.Services
             new Dictionary<Type, Func<IServiceProvider, IThingService>>
             {
             {{ #each this as | umlClass | }}
-                [typeof({{ #NamedElement.WriteIdentifier umlClass }})] = serviceProvider => serviceProvider.GetRequiredService<I{{ umlClass.Name }}Service>(),
+                [typeof({{ #NamedElement.WriteIdentifier umlClass }})] = serviceProvider => serviceProvider.GetRequiredService<IThingService<{{ #Class.WriteDtoInterfaceIdentifier umlClass }}>>(),
             {{ /each }}
             };
 
