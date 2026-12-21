@@ -9,6 +9,7 @@
 
 namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
 {
+    using System.Globalization;
     using System.Net;
     using System.Security;
 
@@ -45,6 +46,27 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                 writer.WriteSafeString(searchResult.QueryHttpMethodName());
             });
 
+            handlebars.RegisterHelper("Operation.QueryIsPatch", (_, arguments) =>
+            {
+                var searchResult = arguments.QuerySingle<SearchResult>("{{Operation.QueryIsPatch}}");
+
+                return searchResult.QueryIsPatch();
+            });
+
+            handlebars.RegisterHelper("Operation.QueryIsDelete", (_, arguments) =>
+            {
+                var searchResult = arguments.QuerySingle<SearchResult>("{{Operation.QueryIsDelete}}");
+
+                return searchResult.QueryIsDelete();
+            });
+
+            handlebars.RegisterHelper("Operation.WriteXmlRequestLine", (writer, _, arguments) =>
+            {
+                var searchResult = arguments.QuerySingle<SearchResult>("{{Operation.WriteXmlRequestLine}}");
+
+                writer.WriteSafeString(SecurityElement.Escape($"{searchResult.QueryHttpMethodName().ToUpperInvariant()} {searchResult.QueryPath()}"));
+            });
+
             handlebars.RegisterHelper("Operation.WriteRouteTemplate", (writer, _, arguments) =>
             {
                 var searchResult = arguments.QuerySingle<SearchResult>("{{Operation.WriteRouteTemplate}}");
@@ -57,6 +79,13 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                 var searchResult = arguments.QuerySingle<SearchResult>("{{Operation.WriteHandlerName}}");
 
                 writer.WriteSafeString(searchResult.QueryHandlerName());
+            });
+
+            handlebars.RegisterHelper("Operation.QueryIsInternal", (_, arguments) =>
+            {
+                var searchResult = arguments.QuerySingle<SearchResult>("{{Operation.QueryIsInternal}}");
+
+                return searchResult.QueryIsInternal();
             });
 
             handlebars.RegisterHelper("Operation.WriteMethodName", (writer, _, arguments) =>
@@ -188,6 +217,27 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                 var searchResult = arguments.QuerySingle<SearchResult>("{{Operation.QueryErrorStatusCodes}}");
 
                 return searchResult.QueryErrorStatusCodes();
+            });
+
+            handlebars.RegisterHelper("Operation.WriteSuccessStatusCode", (writer, _, arguments) =>
+            {
+                var searchResult = arguments.QuerySingle<SearchResult>("{{Operation.WriteSuccessStatusCode}}");
+
+                writer.WriteSafeString(searchResult.QuerySuccessStatusCode().ToString(CultureInfo.InvariantCulture));
+            });
+
+            handlebars.RegisterHelper("Operation.QueryErrorStatusCodeValues", (_, arguments) =>
+            {
+                var searchResult = arguments.QuerySingle<SearchResult>("{{Operation.QueryErrorStatusCodeValues}}");
+
+                return searchResult.QueryErrorStatusCodeValues();
+            });
+
+            handlebars.RegisterHelper("Operation.QueryHasDefaultInternalServerErrorResponse", (_, arguments) =>
+            {
+                var searchResult = arguments.QuerySingle<SearchResult>("{{Operation.QueryHasDefaultInternalServerErrorResponse}}");
+
+                return searchResult.QueryHasDefaultInternalServerErrorResponse();
             });
 
             handlebars.RegisterHelper("Operation.WriteErrorStatusCodes", (writer, _, arguments) =>

@@ -40,6 +40,13 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
                 writer.WriteSafeString(tag.QueryModuleName());
             });
 
+            handlebars.RegisterHelper("Tag.WriteOperationsInterfaceName", (writer, _, arguments) =>
+            {
+                var tag = QueryTag(arguments, "{{Tag.WriteOperationsInterfaceName}}");
+
+                writer.WriteSafeString(tag.QueryOperationsInterfaceName());
+            });
+
             handlebars.RegisterHelper("Tag.WriteXmlName", (writer, _, arguments) =>
             {
                 var tag = QueryTag(arguments, "{{Tag.WriteXmlName}}");

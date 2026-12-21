@@ -18,7 +18,7 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
     using Mycelium.SDK.CodeGenerator.Extensions;
 
     /// <summary>
-    /// Provides Handlebars support for the OpenAPI parameters of a client method.
+    /// Provides Handlebars support for the OpenAPI parameters of a client method or of a Carter handler.
     /// </summary>
     public static class OpenApiParameterHelper
     {

@@ -13,28 +13,84 @@
 
 namespace Mycelium.Fabric.FunctionalDataServer.Modules
 {
+    using System;
     using System.CodeDom.Compiler;
+    using System.Threading.Tasks;
 
     using Carter;
 
     using Microsoft.AspNetCore.Builder;
     using Microsoft.AspNetCore.Http;
+    using Microsoft.AspNetCore.Mvc;
     using Microsoft.AspNetCore.Routing;
+    using Microsoft.Extensions.Logging;
+
+    using Mycelium.Fabric.FunctionalDataServer.Http;
+    using Mycelium.Fabric.FunctionalDataServer.Serialization;
+    using Mycelium.SDK.DTO;
 
     /// <summary>
     /// Provides the {{ #Tag.WriteXmlName this.Key }} routes that the interface control document of the
     /// Mycelium Functional Data Service requires the platform to expose.
     /// </summary>
     /// <remarks>
-    /// Only the route registration is generated. Each route is mapped onto a hand-written static handler of
-    /// the same name declared on the companion partial. A Carter module carries no dependencies of its own:
-    /// the handler receives whatever services it needs from dependency injection through minimal-API
-    /// parameter binding, and reads query parameters from the request.
+    /// The route registration and the request handlers are generated. Each generated handler binds the
+    /// request and calls the hand-written implementation of the operations interface of the tag, which
+    /// serves it; <see cref="ApiBase" /> writes the response. The handler of an operation that the interface
+    /// control document marks as internal is hand-written on the companion partial.
     /// </remarks>
     [GeneratedCode("Mycelium.SDK", "latest")]
-    public partial class {{ #Tag.WriteModuleName this.Key }} : ICarterModule
+    public partial class {{ #Tag.WriteModuleName this.Key }} : ApiBase, ICarterModule
     {
 {{> carter-module-routes-partial-template this }}
+        {{ #each this as | operation | }}
+        {{ #unless (#Operation.QueryIsInternal operation) }}
+
+        /// <summary>
+        /// Handles <c>{{ #Operation.WriteXmlRequestLine operation }}</c>, the <c>{{ operation.Operation.OperationId }}</c> operation: {{ #Operation.WriteXmlSummary operation }}
+        /// </summary>
+        {{ #if (#Operation.QueryHasDescription operation) }}
+        /// <remarks>
+        /// {{ #Operation.WriteXmlDescription operation }}
+        /// </remarks>
+        {{ /if }}
+        /// <param name="context">The <see cref="HttpContext" /> of the request.</param>
+        {{ #each (#Operation.QueryPathParameters operation) as | parameter | }}
+        /// <param name="{{ #Parameter.WriteName parameter }}">{{ #Parameter.WriteXmlDocumentation parameter }}</param>
+        {{ /each }}
+        {{ #if (#Operation.QueryHasRequestBody operation) }}
+        {{ #if (#Operation.QueryIsPatch operation) }}
+        /// <param name="{{ #Operation.WriteRequestBodyName operation }}">The request body, bound as a patch of an existing <see cref="{{ #Operation.WriteRequestBodyTypeName operation }}" />.</param>
+        {{ else if (#Operation.QueryRequestBodyIsCollection operation) }}
+        /// <param name="{{ #Operation.WriteRequestBodyName operation }}">The request body, bound as a list of <see cref="{{ #Operation.WriteRequestBodyTypeName operation }}" />.</param>
+        {{ else }}
+        /// <param name="{{ #Operation.WriteRequestBodyName operation }}">The request body, bound as the <see cref="{{ #Operation.WriteRequestBodyTypeName operation }}" /> it carries.</param>
+        {{ /if }}
+        {{ /if }}
+        /// <param name="operations">The operations of the {{ #Tag.WriteXmlName ../Key }} tag, which serve the request.</param>
+        /// <param name="logger">The logger of the module.</param>
+        {{ #each (#Operation.QueryQueryParameters operation) as | parameter | }}
+        /// <param name="{{ #Parameter.WriteName parameter }}">{{ #Parameter.WriteXmlDocumentation parameter }}</param>
+        {{ /each }}
+        /// <returns>A <see cref="Task" /> that completes once the response is written.</returns>
+        [ProducesResponseType({{ #Operation.WriteSuccessStatusCode operation }})]
+        {{ #each (#Operation.QueryErrorStatusCodeValues operation) as | statusCode | }}
+        [ProducesResponseType(typeof(Error), {{ statusCode }})]
+        {{ /each }}
+        {{ #if (#Operation.QueryHasDefaultInternalServerErrorResponse operation) }}
+        [ProducesResponseType(typeof(Error), 500)]
+        {{ /if }}
+        private static Task {{ #Operation.WriteHandlerName operation }}(HttpContext context,
+            {{~ #each (#Operation.QueryPathParameters operation) as | parameter | }} {{ #Parameter.WriteTypeName parameter }} {{ #Parameter.WriteName parameter }},{{ /each }}
+            {{~ #if (#Operation.QueryHasRequestBody operation) }} {{> functional-data-handler-body-type-partial-template operation }} {{ #Operation.WriteRequestBodyName operation }},{{ /if }}
+            {{~ #with ../Key as | tag | }} [FromServices] {{ #Tag.WriteOperationsInterfaceName tag }} operations, ILogger<{{ #Tag.WriteModuleName tag }}> logger{{ /with }}
+            {{~ #each (#Operation.QueryQueryParameters operation) as | parameter | }}, {{ #Parameter.WriteTypeName parameter }} {{ #Parameter.WriteName parameter }} = {{ #Parameter.WriteDefaultValue parameter }}{{ /each }})
+        {
+            return Handle{{ #if (#Operation.QueryReturnsNothing operation) }}NoContent{{ /if }}Async(context, "{{{ operation.Operation.OperationId }}}", logger, {{ #Operation.WriteSuccessStatusCode operation }},{{ #if (#Operation.QueryHasRequestBody operation) }} {{ #Operation.WriteRequestBodyName operation }}.Content,{{ /if }}
+                {{ #if (#Operation.QueryHasRequestBody operation) }}(content, cancellationToken){{ else }}cancellationToken{{ /if }} => operations.{{ #Operation.WriteMethodName operation }}({{ #each (#Operation.QueryPathParameters operation) as | parameter | }}{{ #Parameter.WriteName parameter }}, {{ /each }}{{ #if (#Operation.QueryHasRequestBody operation) }}content, {{ /if }}{{ #each (#Operation.QueryQueryParameters operation) as | parameter | }}{{ #Parameter.WriteName parameter }}, {{ /each }}cancellationToken));
+        }
+        {{ /unless }}
+        {{ /each }}
     }
 }
 

@@ -21,6 +21,16 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
         /// </summary>
         private const string ModuleNameSuffix = "Api";
 
+        /// <summary>
+        /// The prefix of every generated operations interface name.
+        /// </summary>
+        private const string OperationsInterfaceNamePrefix = "I";
+
+        /// <summary>
+        /// The suffix appended to every generated operations interface name.
+        /// </summary>
+        private const string OperationsInterfaceNameSuffix = "Operations";
+
         /// <param name="tag">
         /// The OpenAPI tag name that is queried.
         /// </param>
@@ -51,14 +61,52 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             {
                 ArgumentException.ThrowIfNullOrEmpty(tag);
 
-                var identifierCharacters = tag
-                    .Select(character => char.IsLetterOrDigit(character) ? character : ' ')
-                    .ToArray();
-
-                var moduleName = $"{new string(identifierCharacters).Pascalize()}{ModuleNameSuffix}";
-
-                return ReservedCSharpNameMapper.Map(moduleName);
+                return ReservedCSharpNameMapper.Map($"{QueryIdentifierStem(tag)}{ModuleNameSuffix}");
             }
+
+            /// <summary>
+            /// Queries the type name of the interface that declares the operations of an OpenAPI tag, which
+            /// the generated handlers of its Carter module call and a hand-written class implements.
+            /// </summary>
+            /// <returns>
+            /// The type name of the operations interface - for example <c>IOrganizationsOperations</c> for
+            /// the <c>Organizations</c> tag, whose Carter module is <c>OrganizationsApi</c>.
+            /// </returns>
+            /// <remarks>
+            /// The name is built from the same identifier as <see cref="QueryModuleName" />, so a module and
+            /// its operations interface always name the same tag.
+            /// </remarks>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the tag is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="ArgumentException">
+            /// Thrown when the tag is empty, or when the derived name cannot be represented as a legal
+            /// C# identifier.
+            /// </exception>
+            public string QueryOperationsInterfaceName()
+            {
+                ArgumentException.ThrowIfNullOrEmpty(tag);
+
+                return ReservedCSharpNameMapper.Map($"{OperationsInterfaceNamePrefix}{QueryIdentifierStem(tag)}{OperationsInterfaceNameSuffix}");
+            }
+        }
+
+        /// <summary>
+        /// Queries the identifier that the names generated for an OpenAPI tag are built from.
+        /// </summary>
+        /// <param name="tag">
+        /// The OpenAPI tag name that is queried.
+        /// </param>
+        /// <returns>
+        /// The Pascal-cased tag - for example <c>DiffMerge</c> for the <c>Diff &amp; Merge</c> tag.
+        /// </returns>
+        private static string QueryIdentifierStem(string tag)
+        {
+            var identifierCharacters = tag
+                .Select(character => char.IsLetterOrDigit(character) ? character : ' ')
+                .ToArray();
+
+            return new string(identifierCharacters).Pascalize();
         }
     }
 }

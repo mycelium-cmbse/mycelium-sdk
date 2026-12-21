@@ -1,0 +1,4 @@
+{{ #if (#Operation.QueryIsPatch this) }}ThingPatch<{{ #Operation.WriteRequestBodyTypeName this }}>
+{{~ else if (#Operation.QueryRequestBodyIsCollection this) }}IReadOnlyList<{{ #Operation.WriteRequestBodyTypeName this }}>
+{{~ else }}{{ #Operation.WriteRequestBodyTypeName this }}
+{{~ /if }}

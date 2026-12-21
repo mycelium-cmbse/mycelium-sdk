@@ -133,7 +133,25 @@
         <None Update="Templates\OpenApi\functional-data-carter-module-template.hbs">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
+        <None Update="Templates\OpenApi\functional-data-operations-interface-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
         <None Update="Templates\OpenApi\Partials\carter-module-routes-partial-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\Partials\functional-data-handler-body-type-partial-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\Partials\functional-data-operations-return-type-partial-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\Partials\functional-data-operations-parameters-partial-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\Partials\functional-data-operations-body-type-partial-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\Partials\mapped-response-type-partial-template.hbs">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
         <None Update="Templates\OpenApi\rest-client-template.hbs">

@@ -1,0 +1,5 @@
+Task<ErrorOr<
+{{~ #if (#Operation.QueryReturnsDataTransferObjects this) }}IReadOnlyList<{{ #Operation.WriteResponseTypeName this }}>
+{{~ else if (#Operation.QueryReturnsNothing this) }}{{ #if (#Operation.QueryIsDelete this) }}Deleted{{ else }}Success{{ /if }}
+{{~ else }}{{> mapped-response-type-partial-template this }}
+{{~ /if }}>>

@@ -1,0 +1,4 @@
+{{ #if (#Operation.QueryIsPatch this) }}ThingPatchBody
+{{~ else if (#Operation.QueryRequestBodyIsCollection this) }}ThingsBody
+{{~ else }}ThingBody
+{{~ /if }}<{{ #Operation.WriteRequestBodyTypeName this }}>

@@ -13,8 +13,9 @@ namespace Mycelium.SDK.CodeGenerator.Generators.OpenApiHandleBarsGenerators
     /// Identifies the Fabric server whose Carter modules are generated, and so the template rendered.
     /// </summary>
     /// <remarks>
-    /// The targets share the route registration and differ only in the namespace and documentation of the
-    /// module, which their templates carry.
+    /// The targets share the route registration, and their templates carry the namespace and documentation
+    /// of the module. The FunctionalDataServer also has the handlers of its modules and an operations
+    /// interface per tag generated.
     /// </remarks>
     public enum CarterModuleTarget
     {
