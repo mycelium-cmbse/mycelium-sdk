@@ -13,7 +13,6 @@ namespace Mycelium.SDK.REST
     using System.Collections.Generic;
     using System.Net;
     using System.Net.Http;
-    using System.Text.Json;
     using System.Threading;
     using System.Threading.Tasks;
 
@@ -36,9 +35,9 @@ namespace Mycelium.SDK.REST
     /// <remarks>
     /// The service opens the address it is given: a host that lets users type the address decides which servers it may reach.
     /// The time a server has to answer is the timeout of the <see cref="HttpClient" /> the host registers under the name of the session.
-    /// It is not thread-safe: a client keeps one service per user connection and does not open, close and read concurrently.
+    /// One reader serializes native mutations. Closure retires the published revision immediately; reads stay on their original connection.
     /// </remarks>
-    public sealed class SessionService : ISessionService
+    public sealed class SessionService : ISessionService, IDisposable, IAsyncDisposable
     {
         /// <summary>
         /// The session of the SysML2.NET REST client, which only this service opens and closes.
@@ -51,6 +50,16 @@ namespace Mycelium.SDK.REST
         private readonly ILogger<SessionService> logger;
 
         /// <summary>
+        /// The only reader of native lifecycle and model operations.
+        /// </summary>
+        private readonly OperationQueue queue;
+
+        /// <summary>
+        /// The connection and revision, always replaced together.
+        /// </summary>
+        private SessionState state = SessionState.Closed;
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="SessionService" /> class.
         /// </summary>
         /// <param name="session">The session of the SysML2.NET REST client.</param>
@@ -60,23 +69,33 @@ namespace Mycelium.SDK.REST
         {
             this.session = session ?? throw new ArgumentNullException(nameof(session));
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            this.queue = new OperationQueue();
         }
 
         /// <summary>
-        /// Gets the address of the server of the open connection, or <see langword="null" /> when no connection is open.
+        /// Gets one consistent snapshot without waiting for the reader.
         /// </summary>
-        public Uri ServerAddress { get; private set; }
+        internal SessionState State => Volatile.Read(ref this.state);
 
         /// <summary>
-        /// Opens a connection to a server, replacing any open one, and reads every page of its projects. The open connection is
-        /// dropped as soon as the attempt starts, so a failed or cancelled attempt leaves none.
+        /// Gets the connected server address, or null while opening or disconnected.
         /// </summary>
-        /// <param name="serverAddress">The absolute address of the server.</param>
-        /// <param name="cancellationToken">The token that cancels the request.</param>
-        /// <returns>The projects of the server, or the error that tells why the connection is not open.</returns>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="serverAddress" /> is <see langword="null" />.</exception>
-        /// <exception cref="ArgumentException">Thrown when <paramref name="serverAddress" /> is not absolute.</exception>
-        public async Task<ErrorOr<IReadOnlyList<Project>>> OpenAsync(Uri serverAddress, CancellationToken cancellationToken = default)
+        public Uri ServerAddress => this.State.ServerAddress;
+
+        /// <summary>
+        /// Gets the last synchronized project and commit, or null when no commit is loaded.
+        /// </summary>
+        public (Guid ProjectId, Guid CommitId)? CurrentCommit => this.State.Commit;
+
+        /// <summary>
+        /// Retires the previous connection and queues opening on the native reader.
+        /// </summary>
+        /// <param name="serverAddress">The absolute server address.</param>
+        /// <param name="cancellationToken">The admission and request cancellation token.</param>
+        /// <returns>The projects or a session error.</returns>
+        /// <exception cref="ArgumentNullException">The address is null.</exception>
+        /// <exception cref="ArgumentException">The address is relative.</exception>
+        public Task<ErrorOr<IReadOnlyList<Project>>> OpenAsync(Uri serverAddress, CancellationToken cancellationToken = default)
         {
             var address = serverAddress ?? throw new ArgumentNullException(nameof(serverAddress));
 
@@ -85,70 +104,47 @@ namespace Mycelium.SDK.REST
                 throw new ArgumentException("The address of the server must be absolute.", nameof(serverAddress));
             }
 
-            this.ServerAddress = null;
-            var server = Describe(address);
-
-            if (this.logger.IsEnabled(LogLevel.Debug))
+            SessionState opening = null;
+            SessionState retired = null;
+            var work = this.queue.Admit(() =>
             {
-                this.logger.LogDebug("Opening a connection to {Server}", server);
-            }
-
-            var read = await this.ReadPagesAsync(token => this.session.Open(address, token), (parameters, token) => this.session.Client.GetProjectsAsync(parameters, token), null, cancellationToken);
-
-            if (read.IsError)
-            {
-                this.session.Close();
-
-                if (this.logger.IsEnabled(LogLevel.Warning))
+                if (this.State == SessionState.Disposed)
                 {
-                    this.logger.LogWarning("The connection to {Server} could not be opened: {ErrorCode}", server, read.FirstError.Code);
+                    return Task.FromResult<ErrorOr<IReadOnlyList<Project>>>(SessionState.Disposed.DisconnectedError);
                 }
 
-                return read.Errors;
-            }
+                opening = SessionState.Opening();
+                retired = this.ReplaceConnection(opening);
+                return this.RunAsync(opening, token => this.OpenCoreAsync(address, opening, token), cancellationToken);
+            });
 
-            this.ServerAddress = address;
-
-            if (this.logger.IsEnabled(LogLevel.Information))
-            {
-                this.logger.LogInformation("Opened a connection to {Server}, which holds {ProjectCount} projects", server, read.Value.Count);
-            }
-
-            return read;
+            retired?.Cancel(this.logger);
+            return this.CompleteOpeningAsync(opening, work);
         }
 
         /// <summary>
-        /// Reads every page of the projects of the open connection. A read that fails keeps the connection open.
+        /// Reads the projects of the current connection without queuing a mutation.
         /// </summary>
-        /// <param name="queryParameters">The query parameters of the first page, such as its size, or <see langword="null" />; they are not changed.</param>
-        /// <param name="cancellationToken">The token that cancels the request.</param>
-        /// <returns>The projects, <see cref="SessionErrors.NotOpen" /> without an open connection, or the error that tells why they cannot be read.</returns>
+        /// <param name="queryParameters">The first page parameters, read without mutation.</param>
+        /// <param name="cancellationToken">The admission and request cancellation token.</param>
+        /// <returns>The project list or a session error.</returns>
         public Task<ErrorOr<IReadOnlyList<Project>>> GetProjectsAsync(QueryParameters queryParameters = null, CancellationToken cancellationToken = default)
         {
-            if (!this.IsOpen)
-            {
-                return Task.FromResult<ErrorOr<IReadOnlyList<Project>>>(SessionErrors.NotOpen);
-            }
-
-            return this.ReadPagesAsync(token => this.session.Client.GetProjectsAsync(queryParameters, token), (parameters, token) => this.session.Client.GetProjectsAsync(parameters, token), queryParameters, cancellationToken);
+            return this.RequestAsync((context, token) => PageReader.ReadAllAsync(
+                (parameters, pageToken) => context.Client.GetProjectsAsync(parameters, cancellationToken: pageToken), queryParameters, token), cancellationToken);
         }
 
         /// <summary>
-        /// Reads one project of the open connection from the server.
+        /// Reads one project from the current connection.
         /// </summary>
-        /// <param name="projectId">The identifier of the project.</param>
-        /// <param name="cancellationToken">The token that cancels the request.</param>
-        /// <returns>The project, <see cref="SessionErrors.ProjectNotFound" /> when the server does not know it, <see cref="SessionErrors.NotOpen" /> without an open connection, or the error that tells why it cannot be read.</returns>
+        /// <param name="projectId">The project identity.</param>
+        /// <param name="cancellationToken">The admission and request cancellation token.</param>
+        /// <returns>The project or a session error.</returns>
         public async Task<ErrorOr<Project>> GetProjectAsync(Guid projectId, CancellationToken cancellationToken = default)
         {
-            if (!this.IsOpen)
-            {
-                return SessionErrors.NotOpen;
-            }
+            var read = await this.RequestAsync((context, token) => context.Client.GetProjectByIdAsync(projectId, cancellationToken: token), cancellationToken).ConfigureAwait(false);
 
-            var read = await this.RequestAsync(token => this.session.Client.GetProjectByIdAsync(projectId, token), cancellationToken);
-
-            if (read.IsError && read.FirstError.Metadata?.TryGetValue(SessionErrors.ExceptionKey, out var cause) == true && cause is PsmApiException { StatusCode: HttpStatusCode.NotFound } notFound)
+            if (read.IsError && read.FirstError.TryGetException<PsmApiException>(out var notFound) && notFound.StatusCode == HttpStatusCode.NotFound)
             {
                 return SessionErrors.ProjectNotFound(notFound);
             }
@@ -157,172 +153,376 @@ namespace Mycelium.SDK.REST
         }
 
         /// <summary>
-        /// Runs an operation on the context of the open session, such as loading a commit, which cannot open or close the session.
+        /// Reads all pages on the original connection outside the mutation queue.
         /// </summary>
-        /// <param name="operation">The operation, which receives the context of the session and the token that cancels it.</param>
-        /// <param name="cancellationToken">The token that cancels the operation.</param>
-        /// <returns>Success, <see cref="SessionErrors.NotOpen" /> without an open connection, or the error that tells why the operation failed.</returns>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="operation" /> is <see langword="null" />.</exception>
-        public async Task<ErrorOr<Success>> ExecuteAsync(Func<ISessionContext, CancellationToken, Task> operation, CancellationToken cancellationToken = default)
-        {
-            var run = operation ?? throw new ArgumentNullException(nameof(operation));
-
-            if (!this.IsOpen)
-            {
-                return SessionErrors.NotOpen;
-            }
-
-            async Task<Success> RunAsync(CancellationToken token)
-            {
-                await run(this.session, token);
-                return Result.Success;
-            }
-
-            return await this.RequestAsync(RunAsync, cancellationToken);
-        }
-
-        /// <summary>
-        /// Reads every page of a list of the open connection, following the cursor of each page.
-        /// </summary>
-        /// <typeparam name="T">The type of the records of the list.</typeparam>
-        /// <param name="page">The request of one page, which receives the context of the session, the query parameters of the page and the token that cancels it.</param>
-        /// <param name="queryParameters">The query parameters of the first page, such as its size, or <see langword="null" />; they are not changed.</param>
-        /// <param name="cancellationToken">The token that cancels the request.</param>
-        /// <returns>The records of every page, <see cref="SessionErrors.NotOpen" /> without an open connection, or the error that tells why they cannot be read.</returns>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="page" /> is <see langword="null" />.</exception>
+        /// <typeparam name="T">The response record type.</typeparam>
+        /// <param name="page">The page callback may await queued model operations on its connection-bound context.</param>
+        /// <param name="queryParameters">The first page parameters, read without mutation.</param>
+        /// <param name="cancellationToken">The admission and request cancellation token.</param>
+        /// <returns>The complete record list or a session error.</returns>
+        /// <exception cref="ArgumentNullException">The page request is null.</exception>
         public Task<ErrorOr<IReadOnlyList<T>>> ReadAllAsync<T>(Func<ISessionContext, QueryParameters, CancellationToken, Task<PagedResult<T>>> page,
             QueryParameters queryParameters = null, CancellationToken cancellationToken = default)
         {
             var request = page ?? throw new ArgumentNullException(nameof(page));
-
-            if (!this.IsOpen)
-            {
-                return Task.FromResult<ErrorOr<IReadOnlyList<T>>>(SessionErrors.NotOpen);
-            }
-
-            return this.ReadPagesAsync(token => request(this.session, queryParameters ?? new QueryParameters(), token),
-                (parameters, token) => request(this.session, parameters, token), queryParameters, cancellationToken);
+            return this.RequestAsync((context, token) => PageReader.ReadAllAsync((parameters, pageToken) => request(context, parameters, pageToken),
+                queryParameters ?? new QueryParameters(), token), cancellationToken);
         }
 
         /// <summary>
-        /// Closes the open connection, if any, which drops the model assembled by the session.
+        /// Runs a callback outside the reader on a connection-bound context. Its model operations enter the queue.
         /// </summary>
-        public void Close()
+        /// <remarks>A completed command remains successful if the connection retires before its result is returned.</remarks>
+        /// <param name="operation">The callback to run.</param>
+        /// <param name="cancellationToken">The caller's token.</param>
+        /// <returns>Success or a classified session error.</returns>
+        /// <exception cref="ArgumentNullException">The operation is null.</exception>
+        public Task<ErrorOr<Success>> ExecuteAsync(Func<ISessionContext, CancellationToken, Task> operation, CancellationToken cancellationToken = default)
         {
-            var server = this.ServerAddress is { } address ? Describe(address) : null;
-            this.session.Close();
-            this.ServerAddress = null;
+            var run = operation ?? throw new ArgumentNullException(nameof(operation));
 
-            if (server != null && this.logger.IsEnabled(LogLevel.Information))
+            return this.RequestAsync(async (context, token) =>
             {
-                this.logger.LogInformation("Closed the connection to {Server}", server);
-            }
+                await run(context, token).ConfigureAwait(false);
+                return Result.Success;
+            }, cancellationToken, true);
         }
 
         /// <summary>
-        /// Gets a value indicating whether a connection is open and its client is still there.
+        /// Runs a mutation on the session reader, publishing each native revision before its call returns.
         /// </summary>
-        private bool IsOpen => this.ServerAddress != null && this.session.Client != null;
-
-        /// <summary>
-        /// Describes the address of a server for the log, without the user information and query it may carry.
-        /// </summary>
-        /// <param name="address">The absolute address of the server.</param>
-        /// <returns>The scheme, host, port and path of the address.</returns>
-        private static string Describe(Uri address) => address.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
-
-        /// <summary>
-        /// Reads the first page, then the next ones by following the cursor of the page before, with the page size the caller
-        /// asked for. A cursor that repeats gives <see cref="SessionErrors.Unavailable" />.
-        /// </summary>
-        /// <typeparam name="T">The type of the records.</typeparam>
-        /// <param name="firstPage">The request of the first page.</param>
-        /// <param name="nextPage">The request of a next page, which receives its query parameters.</param>
-        /// <param name="queryParameters">The query parameters of the caller, read and never changed, or <see langword="null" />.</param>
-        /// <param name="cancellationToken">The token that cancels the request.</param>
-        /// <returns>The records of every page, or the error of the first page that failed.</returns>
-        private async Task<ErrorOr<IReadOnlyList<T>>> ReadPagesAsync<T>(Func<CancellationToken, Task<PagedResult<T>>> firstPage, Func<QueryParameters, CancellationToken, Task<PagedResult<T>>> nextPage, QueryParameters queryParameters, CancellationToken cancellationToken)
+        /// <typeparam name="T">The result of the mutation.</typeparam>
+        /// <param name="mutation">A callback that uses only the supplied context for model work.</param>
+        /// <param name="cancellationToken">The caller's admission and retrieval token.</param>
+        /// <returns>The callback result or a classified session error.</returns>
+        /// <exception cref="ArgumentNullException">The mutation is null.</exception>
+        /// <remarks>Await context operations sequentially. Do not retain the context or wait for other queued work from this callback.</remarks>
+        public Task<ErrorOr<T>> MutateAsync<T>(Func<ISessionContext, CancellationToken, Task<ErrorOr<T>>> mutation, CancellationToken cancellationToken = default)
         {
-            var page = await this.RequestAsync(firstPage, cancellationToken);
-            var records = new List<T>();
-            var readCursors = new HashSet<string>(StringComparer.Ordinal);
+            var run = mutation ?? throw new ArgumentNullException(nameof(mutation));
+            var current = this.State;
 
-            while (!page.IsError)
+            if (!current.Lifetime.CanBeCanceled)
             {
-                records.AddRange(page.Value.Records ?? []);
+                return Task.FromResult<ErrorOr<T>>(current.DisconnectedError);
+            }
 
-                if (page.Value.Next is not { } cursor)
+            return this.RunAsync<T>(current, token =>
+            {
+                var active = this.State;
+                if (active.Lifetime != current.Lifetime)
                 {
-                    if (this.logger.IsEnabled(LogLevel.Debug))
-                    {
-                        this.logger.LogDebug("Read {RecordCount} {RecordType} records over {PageCount} pages", records.Count, typeof(T).Name, readCursors.Count + 1);
-                    }
-
-                    return records;
+                    return Task.FromResult<ErrorOr<T>>(SessionErrors.Closed);
                 }
 
-                if (!readCursors.Add(cursor.Token))
-                {
-                    if (this.logger.IsEnabled(LogLevel.Warning))
-                    {
-                        this.logger.LogWarning("The model server returned the cursor of an already read page of {RecordType} records; reading stopped", typeof(T).Name);
-                    }
-
-                    return SessionErrors.Unavailable();
-                }
-
-                var parameters = new QueryParameters { PageSize = queryParameters?.PageSize ?? 0, PageAfter = cursor };
-                page = await this.RequestAsync(token => nextPage(parameters, token), cancellationToken);
-            }
-
-            return page.Errors;
+                return active.Context == null
+                    ? Task.FromResult<ErrorOr<T>>(SessionErrors.NotOpen)
+                    : active.Context.OnReaderAsync(run, token);
+            }, cancellationToken);
         }
 
         /// <summary>
-        /// Sends one request, and turns every failure into an error that carries the exception.
+        /// Retires the connection immediately and schedules native closure behind active model work.
         /// </summary>
-        /// <typeparam name="T">The type of the answer.</typeparam>
-        /// <param name="request">The request, which receives the token that cancels it.</param>
-        /// <param name="cancellationToken">The token of the caller.</param>
-        /// <returns>The answer, or the error.</returns>
-        private async Task<ErrorOr<T>> RequestAsync<T>(Func<CancellationToken, Task<T>> request, CancellationToken cancellationToken)
+        public void Close() => this.Retire(false);
+
+        /// <summary>
+        /// Stops admission and retires the connection without blocking a subscriber.
+        /// </summary>
+        public void Dispose() => this.Retire(true);
+
+        /// <summary>
+        /// Retires the connection and waits for the reader to drain.
+        /// </summary>
+        /// <returns>Completion of all previously admitted work and native cleanup.</returns>
+        public ValueTask DisposeAsync()
+        {
+            this.Dispose();
+            return this.queue.DisposeAsync();
+        }
+
+        /// <summary>
+        /// Atomically withdraws the published connection and reserves its cleanup before any subsequent opening.
+        /// </summary>
+        /// <param name="dispose">Whether the transition is permanent.</param>
+        private void Retire(bool dispose)
+        {
+            var retired = this.queue.Admit(() =>
+            {
+                if (this.State == SessionState.Disposed)
+                {
+                    return null;
+                }
+
+                var previous = this.ReplaceConnection(dispose ? SessionState.Disposed : SessionState.Closed);
+                if (dispose)
+                {
+                    this.queue.Stop();
+                }
+
+                return previous;
+            });
+
+            retired?.Cancel(this.logger);
+        }
+
+        /// <summary>
+        /// Exchanges the lifetime during admission. Cancellation happens outside admission.
+        /// </summary>
+        /// <param name="next">The next opening or disconnected state.</param>
+        /// <returns>The state whose cancellation source the caller now owns.</returns>
+        private SessionState ReplaceConnection(SessionState next)
+        {
+            var previous = Interlocked.Exchange(ref this.state, next);
+            if (previous.Context != null)
+            {
+                _ = this.queue.EnqueueAsync(_ => Task.FromResult(this.CloseNative(previous.ServerAddress)), CancellationToken.None);
+            }
+
+            return previous;
+        }
+
+        /// <summary>
+        /// Retires an unsuccessful opening after error classification, including cancellation before the reader starts.
+        /// </summary>
+        /// <param name="opening">The reserved opening, or null if the service was already disposed.</param>
+        /// <param name="work">The classified result of the opening attempt.</param>
+        /// <returns>The original result, without replacing a newer connection or a terminal state.</returns>
+        private async Task<ErrorOr<IReadOnlyList<Project>>> CompleteOpeningAsync(SessionState opening, Task<ErrorOr<IReadOnlyList<Project>>> work)
+        {
+            var result = await work.ConfigureAwait(false);
+
+            if (result.IsError && opening != null)
+            {
+                var failed = this.queue.Admit(() => this.State == opening ? this.ReplaceConnection(SessionState.Closed) : null);
+                failed?.Cancel(this.logger);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Opens the native client and publishes it only if the connection has not been retired.
+        /// </summary>
+        /// <param name="address">The absolute server address.</param>
+        /// <param name="opening">The connection being opened.</param>
+        /// <param name="token">The linked request token.</param>
+        /// <returns>All projects, or a closure error if the attempt was superseded.</returns>
+        private async Task<ErrorOr<IReadOnlyList<Project>>> OpenCoreAsync(Uri address, SessionState opening, CancellationToken token)
+        {
+            var server = Describe(address);
+
+            if (this.logger.IsEnabled(LogLevel.Debug))
+            {
+                this.logger.LogDebug("Opening a connection to {Server}", server);
+            }
+
+            IReadOnlyList<Project> projects;
+
+            try
+            {
+                projects = await PageReader.ReadAllAsync((parameters, requestToken) => parameters == null
+                    ? this.session.Open(address, requestToken)
+                    : this.session.Client.GetProjectsAsync(parameters, cancellationToken: requestToken), cancellationToken: token).ConfigureAwait(false);
+            }
+            catch
+            {
+                this.CloseNative(null);
+                throw;
+            }
+
+            var context = new ConnectionContext(this, this.session, opening.Lifetime);
+            if (Interlocked.CompareExchange(ref this.state, opening.Opened(context, address), opening) != opening)
+            {
+                this.CloseNative(null);
+                return SessionErrors.Closed;
+            }
+
+            if (this.logger.IsEnabled(LogLevel.Information))
+            {
+                this.logger.LogInformation("Opened a connection to {Server}, which holds {ProjectCount} projects", server, projects.Count);
+            }
+
+            return projects.ToErrorOr();
+        }
+
+        /// <summary>
+        /// Closes the native session after active assembly completes.
+        /// </summary>
+        /// <param name="address">The retired server address, if published.</param>
+        /// <returns>The completion of native closure.</returns>
+        private ErrorOr<Success> CloseNative(Uri address)
         {
             try
             {
-                return await request(cancellationToken);
+                this.session.Close();
+
+                if (address != null && this.logger.IsEnabled(LogLevel.Information))
+                {
+                    this.logger.LogInformation("Closed the connection to {Server}", Describe(address));
+                }
+
+                return Result.Success;
             }
             catch (Exception exception)
             {
-                return this.ToError(exception, cancellationToken);
+                return this.ToError(exception, CancellationToken.None);
             }
         }
 
         /// <summary>
-        /// Turns a failed request into its error: the caller's cancellation, a server that cannot be reached, answers too late or
-        /// not as the API expects, or another failure. The exception, logged for diagnosis, may name the host or carry the text of the server.
+        /// Describes a server without credentials or query parameters.
         /// </summary>
-        /// <param name="exception">The failure.</param>
-        /// <param name="cancellationToken">The token of the caller.</param>
-        /// <returns>The error, carrying the exception.</returns>
+        /// <param name="address">The server address.</param>
+        /// <returns>The address for logging.</returns>
+        private static string Describe(Uri address) => address.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
+
+        /// <summary>
+        /// Runs a request against its original connection without occupying the mutation queue.
+        /// </summary>
+        /// <typeparam name="T">The type of the response.</typeparam>
+        /// <param name="request">The request bound to the captured context.</param>
+        /// <param name="caller">The caller's token.</param>
+        /// <param name="command">Whether the callback may be executing a command rather than reading a result.</param>
+        /// <returns>The command outcome or a read result valid for the original connection.</returns>
+        private async Task<ErrorOr<T>> RequestAsync<T>(Func<ConnectionContext, CancellationToken, Task<T>> request, CancellationToken caller, bool command = false)
+        {
+            var current = this.State;
+            var context = current.Context;
+
+            if (context == null)
+            {
+                return current.DisconnectedError;
+            }
+
+            CancellationToken requestToken = default;
+
+            try
+            {
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(context.Lifetime, caller);
+                requestToken = linked.Token;
+                requestToken.ThrowIfCancellationRequested();
+                var result = await request(context, requestToken).ConfigureAwait(false);
+
+                if (command || this.State.Context == context)
+                {
+                    return result;
+                }
+            }
+            catch (Exception exception)
+            {
+                if (this.State.Context == context || (command && !IsRetirement(exception, context.Lifetime, requestToken, caller)))
+                {
+                    return this.ToError(exception, caller);
+                }
+            }
+
+            if (command)
+            {
+                return SessionErrors.Closed;
+            }
+
+            return this.State.Context == null ? SessionErrors.NotOpen : SessionErrors.Stale;
+        }
+
+        /// <summary>
+        /// Recognizes cancellation by the retired connection, not an independent timeout or a failure inside the command.
+        /// </summary>
+        /// <param name="exception">The failure observed after retirement.</param>
+        /// <param name="lifetime">The retired connection token.</param>
+        /// <param name="requestToken">The linked token, or the default token if linking failed.</param>
+        /// <param name="caller">The original caller token.</param>
+        /// <returns>Whether retirement prevented linking or cancelled the command.</returns>
+        private static bool IsRetirement(Exception exception, CancellationToken lifetime, CancellationToken requestToken, CancellationToken caller)
+        {
+            return exception switch
+            {
+                ObjectDisposedException => !requestToken.CanBeCanceled && lifetime.IsCancellationRequested,
+                OperationCanceledException cancelled => !caller.IsCancellationRequested &&
+                    (cancelled.CancellationToken == lifetime || cancelled.CancellationToken == requestToken),
+                _ => false
+            };
+        }
+
+        /// <summary>
+        /// Runs work only on its original connection, mapping retirement separately from caller cancellation.
+        /// </summary>
+        /// <typeparam name="T">The result type.</typeparam>
+        /// <param name="current">The admitted lifetime.</param>
+        /// <param name="work">The operation to execute.</param>
+        /// <param name="caller">The caller's cancellation token.</param>
+        /// <returns>The result or classified failure.</returns>
+        private async Task<ErrorOr<T>> RunAsync<T>(SessionState current, Func<CancellationToken, Task<ErrorOr<T>>> work, CancellationToken caller)
+        {
+            try
+            {
+                return await this.EnqueueAsync(work, current.Lifetime, caller).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                return this.State.Lifetime == current.Lifetime ? this.ToError(exception, caller) : SessionErrors.Closed;
+            }
+        }
+
+        /// <summary>
+        /// Checks the connection again at execution, even if cancellation callbacks have not yet run.
+        /// </summary>
+        /// <typeparam name="T">The result type.</typeparam>
+        /// <param name="work">The work to run on the reader.</param>
+        /// <param name="lifetime">The pinned connection lifetime.</param>
+        /// <param name="caller">The caller's token.</param>
+        /// <returns>The queued result.</returns>
+        internal Task<T> EnqueueAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken lifetime, CancellationToken caller)
+        {
+            return this.queue.Admit(() =>
+            {
+                if (this.State.Lifetime != lifetime)
+                {
+                    throw new OperationCanceledException(lifetime);
+                }
+
+                return this.queue.EnqueueAsync(token =>
+                {
+                    if (this.State.Lifetime != lifetime)
+                    {
+                        throw new OperationCanceledException(lifetime);
+                    }
+
+                    return work(token);
+                }, lifetime, caller);
+            });
+        }
+
+        /// <summary>
+        /// Publishes only if the exact starting revision is still current.
+        /// </summary>
+        /// <param name="revision">The revision before the native call.</param>
+        internal void Publish(SessionState revision)
+        {
+            if (this.State == revision)
+            {
+                Interlocked.CompareExchange(ref this.state, revision.Snapshot(this.session), revision);
+            }
+        }
+
+        /// <summary>
+        /// Logs the classified outcome without changing its exception metadata.
+        /// </summary>
+        /// <param name="exception">The original failure.</param>
+        /// <param name="cancellationToken">The caller's token.</param>
+        /// <returns>The session error.</returns>
         private Error ToError(Exception exception, CancellationToken cancellationToken)
         {
-            if (exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
+            var error = SessionErrors.FromException(exception, cancellationToken);
+
+            if (error.Code == SessionErrors.CancelledCode)
             {
                 if (this.logger.IsEnabled(LogLevel.Debug))
                 {
                     this.logger.LogDebug("A request to the model server was cancelled by its caller");
                 }
-
-                return SessionErrors.Cancelled(exception);
             }
-
-            var error = exception switch
-            {
-                HttpRequestException or PsmApiException or JsonException or NotSupportedException or OperationCanceledException => SessionErrors.Unavailable(exception),
-                _ => SessionErrors.Failed(exception)
-            };
-
-            if (this.logger.IsEnabled(LogLevel.Warning))
+            else if (this.logger.IsEnabled(LogLevel.Warning))
             {
                 this.logger.LogWarning(exception, "A request to the model server failed: {ErrorCode}", error.Code);
             }

@@ -25,6 +25,10 @@ namespace Mycelium.SDK.REST
         /// <summary>
         /// Submits one commit without modifying the caller's change set, including when submission fails.
         /// </summary>
+        /// <remarks>
+        /// Once submitted, the request uses the caller's token so session closure cannot discard a confirmed response.
+        /// A lost response does not prove that the server rejected the write. Check the branch before retrying.
+        /// </remarks>
         /// <param name="projectId">The project to commit to.</param>
         /// <param name="branchId">The branch to commit to.</param>
         /// <param name="changes">The pending changes; null, empty or unsupported sets are rejected without sending a request.</param>
