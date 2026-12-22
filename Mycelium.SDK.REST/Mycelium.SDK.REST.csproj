@@ -3,7 +3,7 @@
     <PropertyGroup>
         <TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>
         <LangVersion>14.0</LangVersion>
-        <Version>0.7.0</Version>
+        <Version>0.8.0</Version>
         <Description>The REST layer of the Mycelium SDK: the session of a client to a Systems Modeling API server.</Description>
         <PackageId>Mycelium.SDK.REST</PackageId>
         <Company>Starion Group S.A.</Company>
@@ -14,7 +14,14 @@
         <Authors>Sam Gerene, Antoine Théate, Régis André, Tanase-Marius Manafu, Omrane Haj Mohamed</Authors>
         <RequireLicenseAcceptance>true</RequireLicenseAcceptance>
         <PackageReleaseNotes>
-            [Update] Aligned with Mycelium.SDK 0.7.0 - no functional change
+            [Add] ModelChangeNotifierService applies direct successors on the loaded branch, ignores duplicate notifications and returns CatchUpRequired for gaps (#78)
+            [Add] IModelChangeNotifierService publishes Applied after the model and LocalHead advance, and detaches a failing subscriber without interrupting delivery to others (#78)
+            [Add] ErrorExtensions.TryGetException retrieves the original typed exception from a session error (#78)
+            [Update] Breaking change: ISessionService implementations must provide CurrentCommit and MutateAsync&lt;T&gt; for ordered model mutations (#78)
+            [Update] SessionService pins reads to their original connection, retires pending work immediately on close or replacement and waits for active mutations before native cleanup (#78)
+            [Update] Breaking change: SysML2.NET.REST 0.32.0 replaces PsmApiClientOptions with per-request PsmRequestOptions and adds requestOptions before cancellationToken on IPsmApiClient methods; update positional calls and recompile (#78)
+            [Update] Custom SysML2.NET ISessionContext and ISession implementations must now provide CurrentBranch and ApplyCommit (#78)
+            [Fix] Closing or replacing a session no longer hides confirmed commit responses, explicit rejections or transport timeouts, and does not retry submissions (#78)
         </PackageReleaseNotes>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <GenerateSBOM>true</GenerateSBOM>
