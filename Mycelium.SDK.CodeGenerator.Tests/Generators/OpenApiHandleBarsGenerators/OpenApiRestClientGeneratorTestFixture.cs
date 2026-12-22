@@ -105,7 +105,7 @@ namespace Mycelium.SDK.CodeGenerator.Tests.Generators.OpenApiHandleBarsGenerator
 
             var generator = new OpenApiRestClientGenerator();
 
-            await Assert.ThatAsync(() => generator.GenerateAsync(document, outputDirectory), Throws.InstanceOf<HandlebarsException>().With.InnerException.Message.Contains("no mapping for 'Workspace'"));
+            await Assert.ThatAsync(() => generator.GenerateAsync(document, outputDirectory), Throws.InstanceOf<HandlebarsException>().With.InnerException.InnerException.Message.Contains("no mapping for 'Workspace'"));
 
             outputDirectory.Refresh();
 

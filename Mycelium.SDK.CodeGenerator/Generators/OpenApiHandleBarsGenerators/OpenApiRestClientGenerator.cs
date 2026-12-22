@@ -43,6 +43,12 @@ namespace Mycelium.SDK.CodeGenerator.Generators.OpenApiHandleBarsGenerators
         private const string ReturnTypePartialTemplateName = "rest-client-return-type-partial-template";
 
         /// <summary>
+        /// The registered Handlebars partial-template name holding the reviewed table that maps a response
+        /// schema onto its C# type, shared with the FunctionalDataServer Carter modules.
+        /// </summary>
+        private const string MappedResponseTypePartialTemplateName = "mapped-response-type-partial-template";
+
+        /// <summary>
         /// The registered Handlebars partial-template name used for the parameters of a client method.
         /// </summary>
         private const string ParametersPartialTemplateName = "rest-client-parameters-partial-template";
@@ -94,7 +100,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.OpenApiHandleBarsGenerators
         /// Thrown when an operation carries no tag, or when the batch would produce duplicate filenames.
         /// </exception>
         /// <exception cref="HandlebarsDotNet.HandlebarsException">
-        /// Thrown when an operation cannot be called by the client - its inner exception is the
+        /// Thrown when an operation cannot be called by the client - it wraps the
         /// <see cref="InvalidOperationException" /> that names the operation - or when a response has no
         /// entry in the reviewed table of the template.
         /// </exception>
@@ -206,6 +212,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.OpenApiHandleBarsGenerators
         /// </remarks>
         protected override void RegisterTemplates()
         {
+            this.RegisterPartialTemplate(MappedResponseTypePartialTemplateName);
             this.RegisterPartialTemplate(ReturnTypePartialTemplateName);
             this.RegisterPartialTemplate(ParametersPartialTemplateName);
             this.RegisterPartialTemplate(DocumentationPartialTemplateName);
