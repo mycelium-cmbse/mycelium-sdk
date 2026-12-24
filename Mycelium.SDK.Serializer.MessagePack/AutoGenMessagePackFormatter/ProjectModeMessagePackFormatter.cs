@@ -17,7 +17,6 @@ namespace Mycelium.SDK.Serializer.MessagePack
     using System.CodeDom.Compiler;
 
     using global::MessagePack;
-    using global::MessagePack.Formatters;
 
     using Mycelium.SDK;
 
@@ -25,14 +24,11 @@ namespace Mycelium.SDK.Serializer.MessagePack
     /// Serializes and deserializes exact lowercase MessagePack values of
     /// <see cref="ProjectMode" />.
     /// </summary>
+    /// <typeparam name="TWriteBuffer">The MessagePack output buffer.</typeparam>
+    /// <typeparam name="TReadBuffer">The MessagePack input buffer.</typeparam>
     [GeneratedCode("Mycelium.SDK", "latest")]
-    internal sealed class ProjectModeMessagePackFormatter : MessagePackFormatterBase, IMessagePackFormatter<ProjectMode>
+    internal sealed partial class ProjectModeMessagePackFormatter<TWriteBuffer, TReadBuffer> : MessagePackFormatterBase<TWriteBuffer, TReadBuffer>, IMessagePackFormatter<TWriteBuffer, TReadBuffer, ProjectMode>
     {
-        /// <summary>
-        /// The shared formatter for <see cref="ProjectMode" /> values.
-        /// </summary>
-        internal static readonly ProjectModeMessagePackFormatter Instance = new();
-
         /// <summary>
         /// Writes the invariant-lowercase XMI literal of an enumeration value.
         /// </summary>
@@ -42,15 +38,13 @@ namespace Mycelium.SDK.Serializer.MessagePack
         /// <param name="value">
         /// The enumeration value to write.
         /// </param>
-        /// <param name="options">
-        /// The MessagePack serializer options.
-        /// </param>
+        /// <param name="state">The state of the current message.</param>
         /// <exception cref="MessagePackSerializationException">
         /// Thrown when <paramref name="value" /> is not a defined enumeration value.
         /// </exception>
-        public void Serialize(ref MessagePackWriter writer, ProjectMode value, MessagePackSerializerOptions options)
+        public void Serialize(ref TWriteBuffer writer, ref SerializeState state, ProjectMode value)
         {
-            writer.Write(value switch
+            WriteNested(ref writer, ref state, this.StringFormatter, value switch
             {
                 ProjectMode.Regular => "regular",
                 ProjectMode.Concurrent => "concurrent",
@@ -64,20 +58,16 @@ namespace Mycelium.SDK.Serializer.MessagePack
         /// <param name="reader">
         /// The MessagePack reader positioned on the value.
         /// </param>
-        /// <param name="options">
-        /// The MessagePack serializer options.
-        /// </param>
-        /// <returns>
-        /// The corresponding enumeration value.
-        /// </returns>
+        /// <param name="state">The state of the current message.</param>
+        /// <param name="result">The decoded value.</param>
         /// <exception cref="MessagePackSerializationException">
         /// Thrown when the encoded value is not an exact lowercase string of a defined literal.
         /// </exception>
-        public ProjectMode Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+        public void Deserialize(ref TReadBuffer reader, ref DeserializeState state, ref ProjectMode result)
         {
-            var value = ReadRequiredString(ref reader, "ProjectMode");
+            var value = this.ReadRequiredString(ref reader, ref state, "ProjectMode");
 
-            return value switch
+            result = value switch
             {
                 "regular" => ProjectMode.Regular,
                 "concurrent" => ProjectMode.Concurrent,

@@ -10,20 +10,21 @@
 namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
 {
     using System;
-    using System.Buffers;
     using System.Collections.Generic;
     using System.Linq;
 
     using global::MessagePack;
 
+    using Mycelium.SDK.Serializer.MessagePack.Helpers;
+
     [TestFixture]
     public class StringDictionaryMessagePackFormatterTestFixture
     {
         [Test]
-        public void Verify_that_empty_dictionary_round_trips_as_an_empty_ordinal_map()
+        public void VerifyThatEmptyDictionaryRoundTripsAsAnEmptyOrdinalMap()
         {
-            var payload = Serialize(new Dictionary<string, string>());
-            var reader = new MessagePackReader(payload);
+            var payload = Serialize([]);
+            using var reader = new MessagePackReader(payload.AsMemory());
             var actual = Deserialize(payload);
 
             using (Assert.EnterMultipleScope())
@@ -36,7 +37,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
         }
 
         [Test]
-        public void Verify_that_entries_round_trip_without_changing_the_dictionary_or_its_order()
+        public void VerifyThatEntriesRoundTripWithoutChangingTheDictionaryOrItsOrder()
         {
             var expected = new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -48,7 +49,7 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
             };
             var originalEntries = expected.ToArray();
             var payload = Serialize(expected);
-            var reader = new MessagePackReader(payload);
+            using var reader = new MessagePackReader(payload.AsMemory());
 
             Assert.That(reader.ReadMapHeader(), Is.EqualTo(originalEntries.Length));
 
@@ -102,25 +103,11 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
             Assert.That(() => Deserialize(Convert.FromHexString(hex)), Throws.TypeOf<MessagePackSerializationException>());
         }
 
-        private static byte[] Serialize(Dictionary<string, string> value)
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
-
-            StringDictionaryMessagePackFormatter.Instance.Serialize(ref writer, value, MessagePackSerializerOptions.Standard);
-            writer.Flush();
-
-            return buffer.WrittenMemory.ToArray();
-        }
+        private static byte[] Serialize(Dictionary<string, string> value) => MessagePackSerializer.Serialize(value, DataFormatterResolver.Options);
 
         private static Dictionary<string, string> Deserialize(byte[] payload)
         {
-            var reader = new MessagePackReader(payload);
-            var result = StringDictionaryMessagePackFormatter.Instance.Deserialize(ref reader, MessagePackSerializerOptions.Standard);
-
-            Assert.That(reader.End, Is.True);
-
-            return result;
+            return MessagePackSerializer.Deserialize<Dictionary<string, string>>(payload, DataFormatterResolver.Options);
         }
     }
 }

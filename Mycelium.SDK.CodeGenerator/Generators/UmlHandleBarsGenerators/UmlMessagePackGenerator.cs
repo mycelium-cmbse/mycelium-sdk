@@ -80,7 +80,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
             var generatedFiles = concreteClasses
                 .Select(this.RenderFormatter)
                 .Concat(payload.Enumerations.Select(this.RenderEnumerationFormatter))
-                .Append(this.RenderResolver(concreteClasses))
+                .Append(this.RenderResolver(concreteClasses, payload.Enumerations))
                 .OrderBy(generatedFile => generatedFile.FileName, StringComparer.Ordinal)
                 .ToArray();
 
@@ -180,7 +180,13 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
             {
                 Class = umlClass,
                 Properties = properties,
-                PropertyCount = properties.Count
+                PropertyCount = properties.Count,
+                Formatters = properties.Select(PropertyHelper.QueryMessagePackFormatterType)
+                    .Where(type => type != null)
+                    .Distinct(StringComparer.Ordinal)
+                    .OrderBy(type => type, StringComparer.Ordinal)
+                    .Select(type => new { TypeName = type, Name = type == PropertyHelper.StringDictionaryTypeName ? "StringDictionary" : type.TrimStart('@') })
+                    .ToArray()
             };
 
             var generatedCode = this.Templates[FormatterTemplateName](templatePayload);
@@ -225,12 +231,17 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         /// <param name="concreteClasses">
         /// The complete deterministically ordered concrete class selection.
         /// </param>
+        /// <param name="enumerations">The modeled enumerations used by generated formatters.</param>
         /// <returns>
         /// The resolver lookup filename and formatted source.
         /// </returns>
-        private GeneratedFile RenderResolver(IReadOnlyCollection<IClass> concreteClasses)
+        private GeneratedFile RenderResolver(IReadOnlyCollection<IClass> concreteClasses, IEnumerable<IEnumeration> enumerations)
         {
-            var generatedCode = this.Templates[ResolverTemplateName](concreteClasses);
+            var generatedCode = this.Templates[ResolverTemplateName](new
+            {
+                Classes = concreteClasses,
+                Enumerations = enumerations.OrderBy(enumeration => enumeration.Name, StringComparer.Ordinal).ToArray()
+            });
 
             generatedCode = this.CodeCleanup(generatedCode);
 

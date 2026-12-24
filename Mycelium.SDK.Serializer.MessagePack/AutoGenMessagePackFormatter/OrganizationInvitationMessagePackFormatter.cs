@@ -17,17 +17,67 @@ namespace Mycelium.SDK.Serializer.MessagePack
     using System.CodeDom.Compiler;
 
     using global::MessagePack;
-    using global::MessagePack.Formatters;
 
     using Mycelium.SDK.DTO;
+    using Mycelium.SDK.Serializer.MessagePack.Helpers;
 
     /// <summary>
     /// Serializes and deserializes an exact
     /// <see cref="OrganizationInvitation" /> DTO using MessagePack.
     /// </summary>
     [GeneratedCode("Mycelium.SDK", "latest")]
-    public sealed partial class OrganizationInvitationMessagePackFormatter : MessagePackFormatterBase, IMessagePackFormatter<OrganizationInvitation>
+    public sealed partial class OrganizationInvitationMessagePackFormatter : MessagePackFormatterBase
     {
+        /// <summary>Writes one DTO at the current position using the SDK wire layout.</summary>
+        /// <param name="writer">The caller-owned writer.</param>
+        /// <param name="dto">The DTO to serialize.</param>
+        /// <param name="options">MessagePack settings, with the SDK resolver used for the DTO.</param>
+        /// <exception cref="ArgumentNullException">The DTO or options are null.</exception>
+        /// <exception cref="ArgumentException">The options require whole-message processing.</exception>
+        /// <exception cref="MessagePackSerializationException">The DTO contains an invalid value or exceeds the depth limit.</exception>
+        public void Serialize(ref MessagePackWriter writer, OrganizationInvitation dto, MessagePackSerializerOptions options)
+        {
+            DataFormatterResolver.WriteDto(ref writer, dto, options);
+        }
+
+        /// <summary>Reads one DTO at the current position, leaving subsequent values unread.</summary>
+        /// <param name="reader">The caller-owned reader.</param>
+        /// <param name="options">MessagePack settings, with the SDK resolver used for the DTO.</param>
+        /// <returns>The decoded DTO.</returns>
+        /// <exception cref="ArgumentNullException">The options are null.</exception>
+        /// <exception cref="ArgumentException">The options require whole-message processing.</exception>
+        /// <exception cref="MessagePackSerializationException">The encoded DTO is invalid or exceeds the depth limit.</exception>
+        public OrganizationInvitation Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+        {
+            return DataFormatterResolver.ReadDto<OrganizationInvitation>(ref reader, options);
+        }
+    }
+
+    /// <summary>Implements the positional wire layout for OrganizationInvitation.</summary>
+    /// <typeparam name="TWriteBuffer">The MessagePack output buffer.</typeparam>
+    /// <typeparam name="TReadBuffer">The MessagePack input buffer.</typeparam>
+    [GeneratedCode("Mycelium.SDK", "latest")]
+    internal sealed partial class OrganizationInvitationMessagePackFormatter<TWriteBuffer, TReadBuffer> : MessagePackFormatterBase<TWriteBuffer, TReadBuffer>, IMessagePackFormatter<TWriteBuffer, TReadBuffer, OrganizationInvitation>
+    {
+        /// <summary>The formatter for Guid values.</summary>
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, Guid> formatterForGuid;
+
+        /// <summary>The formatter for InvitationStatus values.</summary>
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, InvitationStatus> formatterForInvitationStatus;
+
+        /// <summary>The formatter for OrganizationMembershipRole values.</summary>
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, OrganizationMembershipRole> formatterForOrganizationMembershipRole;
+
+        /// <summary>Resolves the nested formatters once for this buffer pair.</summary>
+        /// <param name="resolver">The resolver that owns this formatter.</param>
+        public override void Initialize(MessagePackFormatterResolver resolver)
+        {
+            base.Initialize(resolver);
+            this.formatterForGuid = resolver.GetFormatter<TWriteBuffer, TReadBuffer, Guid>();
+            this.formatterForInvitationStatus = resolver.GetFormatter<TWriteBuffer, TReadBuffer, InvitationStatus>();
+            this.formatterForOrganizationMembershipRole = resolver.GetFormatter<TWriteBuffer, TReadBuffer, OrganizationMembershipRole>();
+        }
+
         /// <summary>
         /// Serializes an exact <see cref="OrganizationInvitation" /> DTO.
         /// </summary>
@@ -37,9 +87,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
         /// <param name="dto">
         /// The DTO to serialize.
         /// </param>
-        /// <param name="options">
-        /// The MessagePack serializer options.
-        /// </param>
+        /// <param name="state">The state of the current message.</param>
         /// <exception cref="ArgumentNullException">
         /// Thrown when <paramref name="dto" /> is <see langword="null" />.
         /// </exception>
@@ -47,7 +95,7 @@ namespace Mycelium.SDK.Serializer.MessagePack
         /// Thrown when a DTO property contains a value that is invalid for its approved
         /// MessagePack representation.
         /// </exception>
-        public void Serialize(ref MessagePackWriter writer, OrganizationInvitation dto, MessagePackSerializerOptions options)
+        public void Serialize(ref TWriteBuffer writer, ref SerializeState state, OrganizationInvitation dto)
         {
             if (dto == null)
             {
@@ -56,32 +104,32 @@ namespace Mycelium.SDK.Serializer.MessagePack
 
             writer.WriteArrayHeader(12);
 
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Id, options);
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.CreatedBy, options);
-            WriteRoundTripDateTime(ref writer, dto.CreatedOn);
-            WriteRoundTripDateTime(ref writer, dto.ExpiresOn);
+            WriteNested(ref writer, ref state, this.formatterForGuid, dto.Id);
+            WriteNested(ref writer, ref state, this.formatterForGuid, dto.CreatedBy);
+            this.WriteRoundTripDateTime(ref writer, ref state, dto.CreatedOn);
+            this.WriteRoundTripDateTime(ref writer, ref state, dto.ExpiresOn);
             if (dto.Invitee.HasValue)
             {
-                GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.Invitee.Value, options);
+                WriteNested(ref writer, ref state, this.formatterForGuid, dto.Invitee.Value);
             }
             else
             {
                 writer.WriteNil();
             }
-            writer.Write(dto.InviteeEmail);
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.OwningOrganization, options);
+            WriteNested(ref writer, ref state, this.StringFormatter, dto.InviteeEmail);
+            WriteNested(ref writer, ref state, this.formatterForGuid, dto.OwningOrganization);
             if (dto.RespondedOn.HasValue)
             {
-                WriteRoundTripDateTime(ref writer, dto.RespondedOn.Value);
+                this.WriteRoundTripDateTime(ref writer, ref state, dto.RespondedOn.Value);
             }
             else
             {
                 writer.WriteNil();
             }
-            OrganizationMembershipRoleMessagePackFormatter.Instance.Serialize(ref writer, dto.Role, options);
-            InvitationStatusMessagePackFormatter.Instance.Serialize(ref writer, dto.Status, options);
-            GuidMessagePackFormatter.Instance.Serialize(ref writer, dto.UpdatedBy, options);
-            WriteRoundTripDateTime(ref writer, dto.UpdatedOn);
+            WriteNested(ref writer, ref state, this.formatterForOrganizationMembershipRole, dto.Role);
+            WriteNested(ref writer, ref state, this.formatterForInvitationStatus, dto.Status);
+            WriteNested(ref writer, ref state, this.formatterForGuid, dto.UpdatedBy);
+            this.WriteRoundTripDateTime(ref writer, ref state, dto.UpdatedOn);
         }
 
         /// <summary>
@@ -90,69 +138,56 @@ namespace Mycelium.SDK.Serializer.MessagePack
         /// <param name="reader">
         /// The MessagePack reader from which the DTO is deserialized.
         /// </param>
-        /// <param name="options">
-        /// The MessagePack serializer options.
-        /// </param>
-        /// <returns>
-        /// The deserialized DTO.
-        /// </returns>
+        /// <param name="state">The state of the current message.</param>
+        /// <param name="result">The decoded value.</param>
         /// <exception cref="MessagePackSerializationException">
         /// Thrown when the encoded DTO is <c>nil</c>, has an incorrect field count or contains
         /// a value that is invalid for its approved MessagePack representation.
         /// </exception>
-        public OrganizationInvitation Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+        public void Deserialize(ref TReadBuffer reader, ref DeserializeState state, ref OrganizationInvitation result)
         {
             if (reader.TryReadNil())
             {
                 throw new MessagePackSerializationException("OrganizationInvitation may not be nil.");
             }
 
-            options.Security.DepthStep(ref reader);
+            var fieldCount = reader.ReadArrayHeader(ref state);
 
-            try
+            if (fieldCount != 12)
             {
-                var fieldCount = reader.ReadArrayHeader();
-
-                if (fieldCount != 12)
-                {
-                    throw new MessagePackSerializationException($"OrganizationInvitation contains {fieldCount} fields; exactly 12 fields are required.");
-                }
-
-                var dto = new OrganizationInvitation();
-
-                dto.Id = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                dto.CreatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                dto.CreatedOn = ReadRoundTripDateTime(ref reader, "CreatedOn");
-                dto.ExpiresOn = ReadRoundTripDateTime(ref reader, "ExpiresOn");
-                if (reader.TryReadNil())
-                {
-                    dto.Invitee = null;
-                }
-                else
-                {
-                    dto.Invitee = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                }
-                dto.InviteeEmail = reader.ReadString();
-                dto.OwningOrganization = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                if (reader.TryReadNil())
-                {
-                    dto.RespondedOn = null;
-                }
-                else
-                {
-                    dto.RespondedOn = ReadRoundTripDateTime(ref reader, "RespondedOn");
-                }
-                dto.Role = OrganizationMembershipRoleMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                dto.Status = InvitationStatusMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                dto.UpdatedBy = GuidMessagePackFormatter.Instance.Deserialize(ref reader, options);
-                dto.UpdatedOn = ReadRoundTripDateTime(ref reader, "UpdatedOn");
-
-                return dto;
+                throw new MessagePackSerializationException($"OrganizationInvitation contains {fieldCount} fields; exactly 12 fields are required.");
             }
-            finally
+
+            var dto = new OrganizationInvitation();
+
+            dto.Id = ReadNested(ref reader, ref state, this.formatterForGuid);
+            dto.CreatedBy = ReadNested(ref reader, ref state, this.formatterForGuid);
+            dto.CreatedOn = this.ReadRoundTripDateTime(ref reader, ref state, "CreatedOn");
+            dto.ExpiresOn = this.ReadRoundTripDateTime(ref reader, ref state, "ExpiresOn");
+            if (reader.TryReadNil())
             {
-                reader.Depth--;
+                dto.Invitee = null;
             }
+            else
+            {
+                dto.Invitee = ReadNested(ref reader, ref state, this.formatterForGuid);
+            }
+            dto.InviteeEmail = ReadNested(ref reader, ref state, this.StringFormatter);
+            dto.OwningOrganization = ReadNested(ref reader, ref state, this.formatterForGuid);
+            if (reader.TryReadNil())
+            {
+                dto.RespondedOn = null;
+            }
+            else
+            {
+                dto.RespondedOn = this.ReadRoundTripDateTime(ref reader, ref state, "RespondedOn");
+            }
+            dto.Role = ReadNested(ref reader, ref state, this.formatterForOrganizationMembershipRole);
+            dto.Status = ReadNested(ref reader, ref state, this.formatterForInvitationStatus);
+            dto.UpdatedBy = ReadNested(ref reader, ref state, this.formatterForGuid);
+            dto.UpdatedOn = this.ReadRoundTripDateTime(ref reader, ref state, "UpdatedOn");
+
+            result = dto;
         }
     }
 }

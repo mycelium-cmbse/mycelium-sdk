@@ -5,7 +5,8 @@
         <LangVersion>14.0</LangVersion>
         <Version>0.8.0</Version>
         <PackageReleaseNotes>
-            [Update] Aligned with Mycelium.SDK 0.8.0 - no functional change
+            [Update] MessagePack 4.1.1 preserves the wire format but replaces the v3 formatter and resolver interfaces; migrate low-level callers and rebuild (#144)
+            [Update] With the netstandard2.1 SDK asset and a newer MessagePack runtime asset (for example on .NET 9), ref-buffer reader/writer calls and direct formatter resolution for ref-struct buffers cannot switch to compatible buffers. Use compatible buffer types or whole-value APIs. Serializer and DeSerializer are unaffected (#144)
         </PackageReleaseNotes>
         <Description>MessagePack serialization for Mycelium SDK DTOs.</Description>
         <PackageId>Mycelium.SDK.Serializer.MessagePack</PackageId>

@@ -10,51 +10,45 @@
 namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
 {
     using System;
-    using System.Buffers;
     using System.Globalization;
+    using System.Reflection;
+    using System.Runtime.Versioning;
 
     using global::MessagePack;
 
     using Mycelium.SDK.DTO;
+    using Mycelium.SDK.Serializer.MessagePack.Helpers;
 
     [TestFixture]
     public class OrganizationPolicyMessagePackFormatterTestFixture
     {
         [Test]
-        public void Verify_that_formatter_serializes_the_approved_positional_mapping()
+        public void VerifyThatFormatterSerializesTheApprovedPositionalMapping()
         {
             var dto = CreateOrganizationPolicy();
-            var formatter = new OrganizationPolicyMessagePackFormatter();
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
-
-            formatter.Serialize(ref writer, dto, MessagePackSerializerOptions.Standard);
-            writer.Flush();
-
-            var reader = new MessagePackReader(buffer.WrittenMemory);
+            var payload = MessagePackSerializer.Serialize(dto, DataFormatterResolver.Options);
+            using var reader = new MessagePackReader(payload.AsMemory());
 
             Assert.That(reader.ReadArrayHeader(), Is.EqualTo(9));
-            AssertGuid(ref reader, dto.Id);
+            AssertGuid(reader.ReadBinary(), dto.Id);
             Assert.That(reader.ReadBoolean(), Is.EqualTo(dto.AllowProjectCreation));
-            AssertGuid(ref reader, dto.CreatedBy);
+            AssertGuid(reader.ReadBinary(), dto.CreatedBy);
             Assert.That(reader.ReadString(), Is.EqualTo(dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture)));
             Assert.That(reader.ReadString(), Is.EqualTo("review"));
             Assert.That(reader.ReadBoolean(), Is.EqualTo(dto.GrantReadOnlyViewForAudit));
-            AssertGuid(ref reader, dto.OwningOrganization);
-            AssertGuid(ref reader, dto.UpdatedBy);
+            AssertGuid(reader.ReadBinary(), dto.OwningOrganization);
+            AssertGuid(reader.ReadBinary(), dto.UpdatedBy);
             Assert.That(reader.ReadString(), Is.EqualTo(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture)));
             Assert.That(reader.End, Is.True);
         }
 
         [Test]
-        public void Verify_that_formatter_deserializes_the_approved_positional_mapping()
+        public void VerifyThatFormatterDeserializesTheApprovedPositionalMapping()
         {
             var expected = CreateOrganizationPolicy();
             var payload = CreatePayload(expected);
-            var reader = new MessagePackReader(payload);
-            var formatter = new OrganizationPolicyMessagePackFormatter();
-
-            var actual = formatter.Deserialize(ref reader, MessagePackSerializerOptions.Standard);
+            using var reader = new MessagePackReader(payload.AsMemory());
+            var actual = MessagePackSerializer.Deserialize<OrganizationPolicy>(reader.ReadRaw(), DataFormatterResolver.Options);
 
             Assert.That(actual, Is.Not.Null);
 
@@ -78,6 +72,133 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
             }
         }
 
+        [Test]
+        public void VerifyThatWholeValuesRoundTripEvenWhenRefBuffersAreIncompatible()
+        {
+            var sdk = typeof(Serializer).Assembly.GetCustomAttribute<TargetFrameworkAttribute>().FrameworkName;
+            var messagePack = typeof(MessagePackSerializer).Assembly.GetCustomAttribute<TargetFrameworkAttribute>().FrameworkName;
+            TestContext.Out.WriteLine($"Runtime: {Environment.Version}; SDK serializer: {sdk}; MessagePack: {messagePack}");
+
+            var expected = CreateOrganizationPolicy();
+            var bytes = MessagePackSerializer.Serialize(expected, DataFormatterResolver.Options);
+            var actual = MessagePackSerializer.Deserialize<OrganizationPolicy>(bytes, DataFormatterResolver.Options);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(bytes, Is.EqualTo(CreatePayload(expected)), "Whole-value serialization must preserve the positional layout.");
+                Assert.That(actual, Is.EqualTo(expected).UsingPropertiesComparer());
+            }
+
+            if (sdk == ".NETStandard,Version=v2.1" && messagePack.StartsWith(".NETCoreApp", StringComparison.Ordinal))
+            {
+                using (Assert.EnterMultipleScope())
+                {
+                    Assert.That(() => WriteWithRefBuffer(expected), Throws.TypeOf<InvalidOperationException>().With.Message.Contains("Compatible"));
+                    Assert.That(() => ReadWithRefBuffer(bytes), Throws.TypeOf<InvalidOperationException>().With.Message.Contains("Compatible"));
+                }
+            }
+            else
+            {
+                using (Assert.EnterMultipleScope())
+                {
+                    Assert.That(WriteWithRefBuffer(expected), Is.EqualTo(bytes), "The writer must emit the same array as the whole-value API.");
+                    Assert.That(ReadWithRefBuffer(bytes), Is.EqualTo(expected).UsingPropertiesComparer());
+                }
+            }
+        }
+
+        private static byte[] WriteWithRefBuffer(OrganizationPolicy dto)
+        {
+            using var writer = new MessagePackWriter();
+            writer.Serialize(dto, DataFormatterResolver.Options);
+            return writer.ToArray();
+        }
+
+        private static OrganizationPolicy ReadWithRefBuffer(byte[] bytes)
+        {
+            using var reader = new MessagePackReader(bytes.AsMemory());
+            return reader.Deserialize<OrganizationPolicy>(DataFormatterResolver.Options);
+        }
+
+        [Test]
+        public void VerifyThatDirectFormattingConsumesExactlyOneValueAndPreservesTheWireLayout()
+        {
+            var dto = CreateOrganizationPolicy();
+            var bytes = SerializeDirect(dto, MessagePackSerializerOptions.Default);
+            var expected = CreatePayload(dto);
+            var actual = DeserializeDirect(bytes, DataFormatterResolver.Options);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(bytes, Is.EqualTo(expected), "The direct formatter must write the same positional array as the v3 formatter.");
+                Assert.That(actual, Is.EqualTo(dto).UsingPropertiesComparer());
+            }
+        }
+
+        [Test]
+        public void VerifyThatTheDirectFormatterRejectsMissingInputsAndRespectsTheDepthLimit()
+        {
+            var dto = CreateOrganizationPolicy();
+            var bytes = CreatePayload(dto);
+            var limited = MessagePackSerializerOptions.Default with { MaxDepth = 1 };
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(() => SerializeDirect(null, DataFormatterResolver.Options), Throws.ArgumentNullException);
+                Assert.That(() => SerializeDirect(dto, null), Throws.ArgumentNullException);
+                Assert.That(() => DeserializeDirect(bytes, null), Throws.ArgumentNullException);
+                Assert.That(() => SerializeDirect(dto, limited), Throws.TypeOf<MessagePackSerializationException>());
+                Assert.That(() => DeserializeDirect(bytes, limited), Throws.TypeOf<MessagePackSerializationException>());
+                Assert.That(() => DeserializeDirect([0xc0], DataFormatterResolver.Options), Throws.TypeOf<MessagePackSerializationException>());
+            }
+        }
+
+        [Test]
+        public void VerifyThatDirectFormattingRejectsWholeMessageFraming()
+        {
+            var dto = CreateOrganizationPolicy();
+            var bytes = CreatePayload(dto);
+            var framed = DataFormatterResolver.Options.WithFraming();
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(() => SerializeDirect(dto, framed), Throws.ArgumentException);
+                Assert.That(() => DeserializeDirect(bytes, framed), Throws.ArgumentException);
+            }
+        }
+
+        private static byte[] SerializeDirect(OrganizationPolicy dto, MessagePackSerializerOptions options)
+        {
+            var writer = new MessagePackWriter();
+
+            try
+            {
+                new OrganizationPolicyMessagePackFormatter().Serialize(ref writer, dto, options);
+                return writer.ToArray();
+            }
+            finally
+            {
+                writer.Dispose();
+            }
+        }
+
+        private static OrganizationPolicy DeserializeDirect(byte[] bytes, MessagePackSerializerOptions options)
+        {
+            byte[] sequence = [.. bytes, 42];
+            var reader = new MessagePackReader(sequence.AsMemory());
+
+            try
+            {
+                var dto = new OrganizationPolicyMessagePackFormatter().Deserialize(ref reader, options);
+                Assert.That(reader.ReadInt32(), Is.EqualTo(42));
+                return dto;
+            }
+            finally
+            {
+                reader.Dispose();
+            }
+        }
+
         private static OrganizationPolicy CreateOrganizationPolicy()
         {
             return new OrganizationPolicy
@@ -96,50 +217,31 @@ namespace Mycelium.SDK.Serializer.MessagePack.Tests.MessagePackFormatter
 
         private static byte[] CreatePayload(OrganizationPolicy dto)
         {
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
+            using var writer = new MessagePackWriter();
 
             writer.WriteArrayHeader(9);
-            WriteGuid(ref writer, dto.Id);
-            writer.Write(dto.AllowProjectCreation);
-            WriteGuid(ref writer, dto.CreatedBy);
-            writer.Write(dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture));
-            writer.Write("review");
-            writer.Write(dto.GrantReadOnlyViewForAudit);
-            WriteGuid(ref writer, dto.OwningOrganization);
-            WriteGuid(ref writer, dto.UpdatedBy);
-            writer.Write(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture));
-            writer.Flush();
+            writer.WriteBinary(dto.Id.ToByteArray());
+            writer.WriteBoolean(dto.AllowProjectCreation);
+            writer.WriteBinary(dto.CreatedBy.ToByteArray());
+            writer.WriteString(dto.CreatedOn.ToString("o", CultureInfo.InvariantCulture));
+            writer.WriteString("review");
+            writer.WriteBoolean(dto.GrantReadOnlyViewForAudit);
+            writer.WriteBinary(dto.OwningOrganization.ToByteArray());
+            writer.WriteBinary(dto.UpdatedBy.ToByteArray());
+            writer.WriteString(dto.UpdatedOn.ToString("o", CultureInfo.InvariantCulture));
 
-            return buffer.WrittenMemory.ToArray();
+            return writer.ToArray();
         }
 
-        private static void AssertGuid(ref MessagePackReader reader, Guid expected)
+        private static void AssertGuid(byte[] bytes, Guid expected)
         {
-            var sequence = reader.ReadBytes();
-
-            Assert.That(sequence.HasValue, Is.True, "The Guid value was encoded as nil.");
-
-            if (!sequence.HasValue)
-            {
-                return;
-            }
-
-            var bytes = sequence.Value.ToArray();
+            Assert.That(bytes, Is.Not.Null, "The Guid value was encoded as nil.");
 
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(bytes, Has.Length.EqualTo(16));
                 Assert.That(new Guid(bytes), Is.EqualTo(expected));
             }
-        }
-
-        private static void WriteGuid(ref MessagePackWriter writer, Guid value)
-        {
-            var bytes = value.ToByteArray();
-
-            writer.WriteBinHeader(bytes.Length);
-            writer.WriteRaw(bytes);
         }
     }
 }
