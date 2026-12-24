@@ -16,7 +16,8 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
     using Microsoft.OpenApi;
 
     /// <summary>
-    /// Provides Mycelium-specific queries for the OpenAPI parameters of a client operation.
+    /// Provides Mycelium-specific queries for the OpenAPI parameters of a client operation or of a Carter
+    /// handler.
     /// </summary>
     public static class OpenApiParameterExtensions
     {

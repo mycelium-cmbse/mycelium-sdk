@@ -17,6 +17,16 @@ namespace Mycelium.SDK.Tests.Library
     public class GuidExtensionsTestFixture
     {
         [Test]
+        public void VerifyThatEmptyIdentifiersReportTheSuppliedParameterName()
+        {
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(() => Guid.Empty.ThrowIfEmpty("projectId"), Throws.ArgumentException.With.Property(nameof(ArgumentException.ParamName)).EqualTo("projectId"));
+                Assert.That(() => Guid.NewGuid().ThrowIfEmpty("projectId"), Throws.Nothing);
+            }
+        }
+
+        [Test]
         public void VerifyThatTheScalarValuesUrlGivesTheElementIdOfTheOmgRelease()
         {
             var scalarValuesId = Guid.UrlNamespace.CreateNameBasedUuid("https://www.omg.org/spec/KerML/ScalarValues");

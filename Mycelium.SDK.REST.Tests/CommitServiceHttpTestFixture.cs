@@ -82,9 +82,9 @@ namespace Mycelium.SDK.REST.Tests
         }
 
         [TearDown]
-        public void TearDown()
+        public async Task TearDown()
         {
-            this.session.Close();
+            await this.session.DisposeAsync();
             this.server.Dispose();
         }
 
@@ -128,6 +128,54 @@ namespace Mycelium.SDK.REST.Tests
                 Assert.That(updated.GetProperty("payload").GetProperty("declaredName").GetString(), Is.EqualTo("Updated"));
                 Assert.That(changes.Count, Is.EqualTo(2));
                 Assert.That(this.connection.CurrentCommit, Is.Null);
+                this.server.VerifyNoOutstandingExpectation();
+            }
+        }
+
+        [Test]
+        public async Task VerifyThatReopeningDoesNotLoseTheOriginalCommitResponseOrRetryTheWrite()
+        {
+            var commitId = Guid.NewGuid();
+            var changes = new ChangeSet();
+            changes.Delete(Guid.NewGuid());
+            var replacement = new Uri("http://localhost/replacement");
+            var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var respond = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var post = this.server.Expect(HttpMethod.Post, this.commitsUri).WithQueryString("branchId", this.branchId.ToString()).Respond(async _ =>
+            {
+                accepted.SetResult();
+                await respond.Task;
+                return new HttpResponseMessage(HttpStatusCode.Created)
+                {
+                    Content = new StringContent($$"""{"@type":"Commit","@id":"{{commitId}}"}""", Encoding.UTF8, "application/json")
+                };
+            });
+
+            var writing = this.service.CommitAsync(this.projectId, this.branchId, changes, "Edit");
+
+            try
+            {
+                await accepted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                this.server.Expect(HttpMethod.Get, $"{replacement}/projects").Respond("application/json", "[]");
+                var opened = await this.session.OpenAsync(replacement).WaitAsync(TimeSpan.FromSeconds(10));
+                Assert.That(opened.IsError, Is.False);
+            }
+            finally
+            {
+                respond.TrySetResult();
+            }
+
+            var result = await writing.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.That(result.IsError, Is.False, result.FirstError.Code);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(result.Value.Id, Is.EqualTo(commitId));
+                Assert.That(this.server.GetMatchCount(post), Is.EqualTo(1));
+                Assert.That(this.server.GetMatchCount(this.server.Fallback), Is.Zero);
+                Assert.That(this.session.ServerAddress, Is.EqualTo(replacement));
+                Assert.That(this.session.CurrentCommit, Is.Null);
+                Assert.That(changes.Count, Is.EqualTo(1));
                 this.server.VerifyNoOutstandingExpectation();
             }
         }

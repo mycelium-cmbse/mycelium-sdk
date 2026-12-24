@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
-        <Version>0.7.0</Version>
+        <Version>0.8.0</Version>
         <Description>The code generator for the Mycelium SDK.</Description>
         <Company>Starion Group S.A.</Company>
         <Copyright>Copyright © Starion Group S.A.</Copyright>
@@ -118,13 +118,40 @@
         <None Update="Templates\Uml\service-provider-uml-template.hbs">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
+        <None Update="Templates\Uml\service-registration-uml-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\Uml\repository-uml-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\Uml\repository-provider-uml-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
         <None Update="Templates\OpenApi\carter-module-template.hbs">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
         <None Update="Templates\OpenApi\functional-data-carter-module-template.hbs">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
+        <None Update="Templates\OpenApi\functional-data-operations-interface-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
         <None Update="Templates\OpenApi\Partials\carter-module-routes-partial-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\Partials\functional-data-handler-body-type-partial-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\Partials\functional-data-operations-return-type-partial-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\Partials\functional-data-operations-parameters-partial-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\Partials\functional-data-operations-body-type-partial-template.hbs">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="Templates\OpenApi\Partials\mapped-response-type-partial-template.hbs">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
         <None Update="Templates\OpenApi\rest-client-template.hbs">

@@ -317,6 +317,47 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
+            /// Determines whether the class inherits the <c>Thing</c> class of the Fabric package itself, not any class of that name.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when a general classifier of the class is the class named <see cref="XmiResources.ThingClassName" /> that
+            /// the package named <see cref="XmiResources.FunctionalDataPackageName" /> owns.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            public bool IsSubclassOfThing()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.QueryAllGeneralClassifiers()
+                    .Any(general => general is IClass { Name: XmiResources.ThingClassName, Owner: IPackage { Name: XmiResources.FunctionalDataPackageName } });
+            }
+
+            /// <summary>
+            /// Queries the concrete classes of the subtree of the class: every concrete class that specializes it directly or indirectly and
+            /// inherits <c>Thing</c>, and the class itself when it is concrete. The traversal is uml4net's <c>QueryAllDescendantSpecializations</c>,
+            /// which covers the whole model.
+            /// </summary>
+            /// <returns>
+            /// The concrete descendants of the class that inherit <c>Thing</c>, with the class itself when it is concrete, in ordinal name order.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            public IReadOnlyList<IClass> QueryConcreteSubtreeClasses()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                var concreteDescendants = umlClass.QueryAllDescendantSpecializations()
+                    .Where(specialization => !specialization.IsAbstract && specialization.IsSubclassOfThing());
+
+                return (umlClass.IsAbstract ? concreteDescendants : concreteDescendants.Append(umlClass))
+                    .OrderBy(subtreeClass => subtreeClass.Name, StringComparer.Ordinal)
+                    .ToArray();
+            }
+
+            /// <summary>
             /// Queries every SQL reference property of the class and its ancestors, which the DAO keeps out of the stored JSON document.
             /// </summary>
             /// <returns>
@@ -351,6 +392,27 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
 
                 return umlClass.QuerySqlInheritanceChain()
                     .SelectMany(chainClass => chainClass.QuerySqlColumnProperties().Concat(chainClass.QuerySqlLinkProperties()))
+                    .ToArray();
+            }
+
+            /// <summary>
+            /// Queries every collection of the class and its ancestors that is stored through its eligible scalar opposite, which the class's DAO
+            /// never writes and reads back from the opposite column.
+            /// </summary>
+            /// <returns>
+            /// The collections stored through their opposite, from the root down to the class, each class's in the deterministic order of
+            /// <c>QuerySqlReferenceProperties</c>, which is the order of the DAO's read query; empty when the DAO has none.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            public IReadOnlyList<IProperty> QuerySqlChainOppositeCollectionProperties()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.QuerySqlInheritanceChain()
+                    .SelectMany(chainClass => chainClass.QuerySqlReferenceProperties())
+                    .Where(property => property.QueryIsEnumerable() && property.QuerySqlIsStoredThroughOpposite())
                     .ToArray();
             }
 
@@ -479,6 +541,34 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
 
                 return umlClass.QueryDtoImplementationProperties()
                     .Where(property => property.QueryIsAssignedTimestamp())
+                    .ToArray();
+            }
+
+            /// <summary>
+            /// Queries the managed values of the class and its ancestors that the document update of the class's DAO returns, so that the updated
+            /// object carries what the database stored: every managed date and time value that has an <c>onAction</c> value, then every managed
+            /// reference column assigned on creation only, whose stored value an update keeps.
+            /// </summary>
+            /// <returns>
+            /// The managed date and time values of <c>QueryManagedTimestamps</c>, followed by the scalar reference columns of the inheritance
+            /// chain, from the root down to the class, that are assigned on creation only.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the <c>onAction</c> tagged value names an unsupported action, when a managed property with an <c>onAction</c> value is
+            /// neither a single reference nor a single date and time value, or when a single-valued reference and its eligible scalar opposite form
+            /// an association that is not a composition.
+            /// </exception>
+            public IReadOnlyList<IProperty> QueryManagedValuesStoredOnUpdate()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.QueryManagedTimestamps()
+                    .Concat(umlClass.QuerySqlInheritanceChain()
+                        .SelectMany(chainClass => chainClass.QuerySqlColumnProperties())
+                        .Where(property => property.QueryIsAssignedOnCreateOnly()))
                     .ToArray();
             }
 

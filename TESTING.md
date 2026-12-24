@@ -2,7 +2,7 @@
 
 Conventions for **every test project in this solution** — `Mycelium.SDK.Tests/` and `Mycelium.SDK.CodeGenerator.Tests/` today, and any `*.Tests` project added later. Read this before writing or modifying a test. The existing fixtures are the reference implementations — when in doubt, follow the closest one rather than inventing a new shape.
 
-Sections 1–4 and 6–7 are **universal**: they bind every test project regardless of what it covers. Section 5 describes the verification model of the **code-generation pipeline** specifically, and applies where generated output is involved.
+Sections 1–4 and 7 are **universal**: they bind every test project regardless of what it covers. Section 6 binds the test projects of production code. Section 5 describes the verification model of the **code-generation pipeline** specifically, and applies where generated output is involved.
 
 ## 1. Framework
 
@@ -93,7 +93,7 @@ Fixture classes are named `{SubjectUnderTest}TestFixture` and live in a folder m
 
 **Scope**: this section applies to `Mycelium.SDK.CodeGenerator.Tests` and `Mycelium.SDK.Tests`, which between them verify generated output. A test project covering hand-written code does not need four tiers. But any project that verifies a *generated* artifact should reuse this tiering rather than invent another one.
 
-**`Mycelium.SDK.CodeGenerator.Tests` exists to run generation**, not to unit-test the generator's own internals. A `Query*` predicate or a `Write*` emitter carries no logic worth pinning on its own — its behaviour is already asserted, exactly and in context, by the generated output it produces. Do not add a fixture per extension or per Handlebars helper; add to the golden set instead. **A generator fixture asserts two things and no more: that the batch generates, and that what it generated is byte-for-byte the reviewed goldens.** `PimRepositoryInterfaceGeneratorTestFixture` is the reference shape — generate into the staging directory in `[OneTimeSetUp]`, then one test comparing the manifest as an ordered list and every file as text. No model introspection, and no second fixture re-deriving what the goldens already pin. **Do not add a file-format test** — asserting the byte-order mark, the line endings, the `[GeneratedCode]` marker or the namespace restates what the goldens already compare, and the properties that are not in the goldens are pinned by a constant in `Generator.WriteAsync` rather than by drift. Some fixtures still prove the all-or-nothing preflight, which is a behaviour rather than a format.
+**`Mycelium.SDK.CodeGenerator.Tests` exists to run generation**, not to unit-test the generator's own internals. A `Query*` predicate or a `Write*` emitter carries no logic worth pinning on its own — its behaviour is already asserted, exactly and in context, by the generated output it produces. Do not add a fixture per extension or per Handlebars helper; add to the golden set instead. **A generator fixture asserts two things and no more: that the batch generates, and that what it generated is byte-for-byte the reviewed goldens.** `PimRepositoryInterfaceGeneratorTestFixture` is the reference shape — generate into the staging directory in `[OneTimeSetUp]`, then one test comparing the manifest as an ordered list and every file as text. No model introspection beyond a result the goldens cannot show (§6), such as a count over the whole model when the goldens hold a selection, and no second fixture re-deriving what the goldens already pin. **Do not add a file-format test** — asserting the byte-order mark, the line endings, the `[GeneratedCode]` marker or the namespace restates what the goldens already compare, and the properties that are not in the goldens are pinned by a constant in `Generator.WriteAsync` rather than by drift. Some fixtures also prove the all-or-nothing preflight, which is a behaviour rather than a format.
 
 `GeneratedOutput.QueryRelativeFileNames` is the one place a directory of generated files is turned into a comparable manifest. Call it; do not re-declare it in a fixture.
 
@@ -109,7 +109,7 @@ The generated SDK is verified at four independent levels; a template change — 
 
 `Mycelium.SDK.CodeGenerator.Tests/Expected/UML/AutoGen{DTO,POCO,Enum}/*.cs` hold a **representative, human-reviewed subset** of the generated output, compared byte-for-byte by the `[Category("Expected")]` tests (`VerifyThatRepresentativeDTOInterfaceMatchesReviewedGoldenFile`, `VerifyThatEveryGeneratedEnumerationMatchesItsGoldenExactly`, …). A companion test asserts that the golden set contains *exactly* the representative files, so a golden file cannot be quietly added or dropped.
 
-The OpenAPI and PIM pipelines hold the **complete** output as goldens rather than a subset, because it is small — `Expected/OpenApi/AutoGenModules/` (9 modules), `Expected/OpenApi/FunctionalDataServer/AutoGenModules/` (7 modules), `Expected/OpenApi/AutoGenRestClient/` (6 client partials and the client interface), `Expected/Pim/AutoGenServices/` (6 service interfaces) and `Expected/Pim/AutoGenRepositories/` (7 repository interfaces). Their manifests are compared as ordered lists, so a generated file cannot appear or disappear unnoticed.
+The OpenAPI and PIM pipelines hold the **complete** output as goldens rather than a subset, because it is small — `Expected/OpenApi/AutoGenModules/` (9 modules), `Expected/OpenApi/FunctionalDataServer/AutoGenModules/` (7 modules and 6 operations interfaces), `Expected/OpenApi/AutoGenRestClient/` (6 client partials and the client interface), `Expected/Pim/AutoGenServices/` (6 service interfaces) and `Expected/Pim/AutoGenRepositories/` (7 repository interfaces). Their manifests are compared as ordered lists, so a generated file cannot appear or disappear unnoticed.
 
 The Core pipeline's service provider is a single file, so `Expected/Core/AutoGenCoreServices/CoreDataServiceProvider.cs` holds it in full; it pins the complete set of generated metaclasses. Its element DAOs are a representative subset instead: `Expected/Core/AutoGenElementDao/` holds `ElementDaoProvider.cs`, which pins the complete set, and the DAO of each concrete metaclass of `Expected/RepresentativeElementClasses.cs` — the INTERESTING CLASSES of the uml4net model inspector report of `SysML_only_xmi.uml`.
 
@@ -131,17 +131,17 @@ These fixtures also exercise the **hand-coded POCO partials** as behaviour, not 
 
 *A failure here means the generated code compiles but behaves wrongly.* Add to these fixtures whenever a template change alters the emitted member shape.
 
-## 6. Failure-path coverage is mandatory
+## 6. Failure-path coverage is mandatory for production code
 
-A fixture that only proves the happy path is incomplete, whatever the subject under test. Every documented throw needs a test that provokes it, and every guard clause needs a case that trips it — an `<exception>` tag with no corresponding test is an untested contract.
+A fixture of production code that only proves the happy path is incomplete. Every documented throw needs a test that provokes it, and every guard clause needs a case that trips it — an `<exception>` tag with no corresponding test is an untested contract.
 
-**Generators additionally must prove the all-or-nothing guarantee**, since a partially-written batch is the failure mode that matters most:
+**The code generator is excepted: its guards and preflight checks need no negative test**, because a generator is verified by comparing its output with the reviewed goldens (§5). A check beyond the goldens is kept only where the goldens cannot show the result.
+
+These tests prove results the goldens cannot show:
 
 - `VerifyThatBatchGenerationWritesNoFilesWhenModelValidationFails` (DTO/POCO) — corrupts the in-memory model, asserts `InvalidOperationException`, and then asserts the output directory **was never created**.
 - `VerifyThatSingleEnumIdentifierFailureOccursBeforeDestinationCreation` and `VerifyThatBatchPreflightFailureLeavesNoNewOrModifiedOutput` (Enum) — same contract for the enumeration path.
 - `VerifyThatEnumAndLiteralKeywordsAreEscaped` — proves reserved-keyword escaping actually reaches the output.
-
-When adding a generator or a new preflight check, add the equivalent negative test.
 
 ## 7. Determinism
 

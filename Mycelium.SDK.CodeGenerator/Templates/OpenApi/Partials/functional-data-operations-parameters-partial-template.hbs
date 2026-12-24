@@ -1,0 +1,3 @@
+{{ #each (#Operation.QueryPathParameters this) as | parameter | }}{{ #Parameter.WriteTypeName parameter }} {{ #Parameter.WriteName parameter }}, {{ /each }}
+{{~ #if (#Operation.QueryHasRequestBody this) }}{{> functional-data-operations-body-type-partial-template this }} {{ #Operation.WriteRequestBodyName this }}, {{ /if }}
+{{~ #each (#Operation.QueryQueryParameters this) as | parameter | }}{{ #Parameter.WriteTypeName parameter }} {{ #Parameter.WriteName parameter }}, {{ /each }}CancellationToken cancellationToken

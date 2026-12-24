@@ -13,6 +13,8 @@ namespace Mycelium.SDK.REST
     using System.Collections.Generic;
     using System.Linq;
 
+    using Mycelium.SDK.Library;
+
     using SysML2.NET.Common;
     using SysML2.NET.PSM.DTO;
 
@@ -77,11 +79,7 @@ namespace Mycelium.SDK.REST
         {
             var payload = data ?? throw new ArgumentNullException(nameof(data));
             var id = payload.Id;
-
-            if (id == Guid.Empty)
-            {
-                throw new ArgumentException("The data must have a non-empty identity.", nameof(data));
-            }
+            id.ThrowIfEmpty(nameof(data));
 
             if (!this.existingIds.Contains(id))
             {
@@ -98,10 +96,7 @@ namespace Mycelium.SDK.REST
         /// <exception cref="ArgumentException">Thrown when <paramref name="id" /> is empty.</exception>
         public void Delete(Guid id)
         {
-            if (id == Guid.Empty)
-            {
-                throw new ArgumentException("The identity must not be empty.", nameof(id));
-            }
+            id.ThrowIfEmpty(nameof(id));
 
             if (this.newIds.Contains(id))
             {

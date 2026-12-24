@@ -9,6 +9,7 @@
 
 namespace Mycelium.SDK.CodeGenerator.Extensions
 {
+    using System.Globalization;
     using System.Text.Json;
 
     using Humanizer;
@@ -40,6 +41,11 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
         /// The key of the response that stands for every undeclared status code.
         /// </summary>
         private const string DefaultResponseKey = "default";
+
+        /// <summary>
+        /// The key of the response that answers with an internal server error.
+        /// </summary>
+        private const string InternalServerErrorStatusCode = "500";
 
         /// <summary>
         /// The only media type the client sends and reads.
@@ -159,6 +165,44 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
+            /// Queries whether an operation is requested with the HTTP method <c>PATCH</c>.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the operation changes part of a resource with <c>PATCH</c>.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation has no HTTP method.
+            /// </exception>
+            public bool QueryIsPatch()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                return QueryHttpMethod(searchResult) == HttpMethod.Patch;
+            }
+
+            /// <summary>
+            /// Queries whether an operation is requested with the HTTP method <c>DELETE</c>.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the operation deletes a resource with <c>DELETE</c>.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation has no HTTP method.
+            /// </exception>
+            public bool QueryIsDelete()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                return QueryHttpMethod(searchResult) == HttpMethod.Delete;
+            }
+
+            /// <summary>
             /// Queries the ASP.NET Core route template of an operation.
             /// </summary>
             /// <returns>
@@ -189,7 +233,7 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
-            /// Queries the name of the hand-written handler that an operation is mapped to.
+            /// Queries the name of the handler that an operation is mapped to.
             /// </summary>
             /// <returns>
             /// The handler name - for example <c>GetProjects</c> for the <c>getProjects</c> operation.
@@ -424,6 +468,38 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
+            /// Queries the C# identifiers that the parameters and the request body of an operation are
+            /// written as.
+            /// </summary>
+            /// <returns>
+            /// The identifiers of the path parameters, of the request body when the operation takes one and
+            /// of the query parameters, in that order.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation has a parameter that is neither in its path nor in its query, or a
+            /// request body that is optional, not JSON or not typed by data transfer objects.
+            /// </exception>
+            /// <exception cref="ArgumentException">
+            /// Thrown when a name cannot be represented as a legal C# identifier.
+            /// </exception>
+            public IReadOnlyList<string> QueryParameterIdentifiers()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                string[] requestBodyIdentifiers = searchResult.QueryHasRequestBody() ? [searchResult.QueryRequestBodyName()] : [];
+
+                return
+                [
+                    ..searchResult.QueryPathParameters().Select(parameter => parameter.QueryIdentifier()),
+                    ..requestBodyIdentifiers,
+                    ..searchResult.QueryQueryParameters().Select(parameter => parameter.QueryIdentifier())
+                ];
+            }
+
+            /// <summary>
             /// Queries whether an operation answers without content.
             /// </summary>
             /// <returns>
@@ -569,6 +645,78 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
+            /// Queries the status code of the success response of an operation.
+            /// </summary>
+            /// <returns>
+            /// The status code - for example <c>200</c>, <c>201</c> or <c>204</c>.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation does not declare exactly one success response, or declares it under
+            /// a key that is not a single status code, such as the range <c>2XX</c>.
+            /// </exception>
+            public int QuerySuccessStatusCode()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                var statusCode = QuerySuccessResponseEntry(searchResult).Key;
+
+                if (!int.TryParse(statusCode, NumberStyles.None, CultureInfo.InvariantCulture, out var code))
+                {
+                    throw new InvalidOperationException($"Operation '{searchResult.Describe()}' declares its success response under '{statusCode}', which is not a single status code.");
+                }
+
+                return code;
+            }
+
+            /// <summary>
+            /// Queries each error status code an operation declares, as an integer.
+            /// </summary>
+            /// <returns>
+            /// The status codes that are neither a success nor the default response, in ascending order.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            /// <exception cref="InvalidOperationException">
+            /// Thrown when the operation declares an error response under a key that is neither a single
+            /// status code nor <c>default</c>, such as the range <c>4XX</c>.
+            /// </exception>
+            public IReadOnlyList<int> QueryErrorStatusCodeValues()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                return searchResult.QueryErrorStatusCodes()
+                    .Select(statusCode => int.TryParse(statusCode, NumberStyles.None, CultureInfo.InvariantCulture, out var code)
+                        ? code
+                        : throw new InvalidOperationException($"Operation '{searchResult.Describe()}' declares an error response under '{statusCode}', which is not a single status code."))
+                    .Order()
+                    .ToArray();
+            }
+
+            /// <summary>
+            /// Queries whether the <c>default</c> response of an operation is the one that stands for status
+            /// code <c>500</c>.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the operation declares a <c>default</c> response and declares no
+            /// response under <c>500</c> of its own.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the operation is <see langword="null" />.
+            /// </exception>
+            public bool QueryHasDefaultInternalServerErrorResponse()
+            {
+                ArgumentNullException.ThrowIfNull(searchResult);
+
+                return searchResult.Operation?.Responses is { } responses
+                       && responses.ContainsKey(DefaultResponseKey)
+                       && !responses.ContainsKey(InternalServerErrorStatusCode);
+            }
+
+            /// <summary>
             /// Returns a readable description of an operation for use in error messages.
             /// </summary>
             /// <returns>
@@ -687,14 +835,30 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
         /// </exception>
         private static IOpenApiResponse QuerySuccessResponse(SearchResult searchResult)
         {
+            return QuerySuccessResponseEntry(searchResult).Value;
+        }
+
+        /// <summary>
+        /// Queries the single success response of an operation together with the key it is declared under.
+        /// </summary>
+        /// <param name="searchResult">
+        /// The operation whose success response is queried.
+        /// </param>
+        /// <returns>
+        /// The status code key and the success response.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the operation does not declare exactly one success response.
+        /// </exception>
+        private static KeyValuePair<string, IOpenApiResponse> QuerySuccessResponseEntry(SearchResult searchResult)
+        {
             var successResponses = (searchResult.Operation?.Responses ?? [])
                 .Where(response => response.Key.StartsWith(SuccessStatusCodePrefix, StringComparison.Ordinal))
-                .Select(response => response.Value)
                 .ToArray();
 
             if (successResponses.Length != 1)
             {
-                throw new InvalidOperationException($"Operation '{searchResult.Describe()}' declares {successResponses.Length} success responses; the client reads exactly one.");
+                throw new InvalidOperationException($"Operation '{searchResult.Describe()}' declares {successResponses.Length} success responses; exactly one is expected.");
             }
 
             return successResponses[0];

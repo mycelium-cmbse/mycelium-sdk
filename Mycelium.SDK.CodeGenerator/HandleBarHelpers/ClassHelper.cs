@@ -33,6 +33,9 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
         {
             ArgumentNullException.ThrowIfNull(handlebars);
 
+            handlebars.RegisterHelper("Class.QueryConcreteSubtreeClasses",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryConcreteSubtreeClasses}}").QueryConcreteSubtreeClasses());
+
             handlebars.RegisterHelper("Class.QueryDtoInterfaceProperties",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryDtoInterfaceProperties}}").QueryDtoInterfaceProperties());
 
@@ -201,6 +204,9 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
             handlebars.RegisterHelper("Class.QuerySqlChainRelationProperties",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QuerySqlChainRelationProperties}}").QuerySqlChainRelationProperties());
 
+            handlebars.RegisterHelper("Class.QuerySqlChainOppositeCollectionProperties",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QuerySqlChainOppositeCollectionProperties}}").QuerySqlChainOppositeCollectionProperties());
+
             handlebars.RegisterHelper("Class.QuerySqlUpdatableColumnProperties",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QuerySqlUpdatableColumnProperties}}").QuerySqlUpdatableColumnProperties());
 
@@ -212,6 +218,9 @@ namespace Mycelium.SDK.CodeGenerator.HandleBarHelpers
 
             handlebars.RegisterHelper("Class.QueryManagedTimestamps",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedTimestamps}}").QueryManagedTimestamps());
+
+            handlebars.RegisterHelper("Class.QueryManagedValuesStoredOnUpdate",
+                (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryManagedValuesStoredOnUpdate}}").QueryManagedValuesStoredOnUpdate());
 
             handlebars.RegisterHelper("Class.QueryIndexedProperties",
                 (_, arguments) => arguments.QuerySingle<IClass>("{{Class.QueryIndexedProperties}}").QueryIndexedProperties());
