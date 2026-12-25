@@ -17,20 +17,22 @@ namespace Mycelium.SDK.Dal
     using System.Text;
 
     /// <summary>
-    /// Provides the PostgreSQL schema scripts embedded in the Mycelium.SDK.Dal assembly.
+    /// Provides the PostgreSQL schema scripts embedded in the Mycelium.SDK.Dal assembly: the generated initial script and
+    /// the handwritten upgrade scripts.
     /// </summary>
     public static class SqlSchemaScripts
     {
         /// <summary>
         /// The manifest resource name prefix shared by every embedded schema script.
         /// </summary>
-        private const string ResourcePrefix = "Mycelium.SDK.Dal.AutoGenSql.";
+        private const string ResourcePrefix = "Mycelium.SDK.Dal.Sql.";
 
         /// <summary>
-        /// Reads every embedded schema script, ordered by name so they can be applied in sequence.
+        /// Reads the generated initial script and every handwritten upgrade script as one sequence, ordered by name so they
+        /// can be applied in that order.
         /// </summary>
         /// <returns>
-        /// The scripts as (file name, SQL text) pairs, such as <c>0001_initial.sql</c>, ordered ordinally by file name.
+        /// The scripts as (file name, SQL text) pairs, starting with <c>0001_initial.sql</c>, ordered ordinally by file name.
         /// </returns>
         /// <exception cref="InvalidOperationException">
         /// Thrown when an embedded script cannot be opened.

@@ -103,6 +103,10 @@ The generated SQL schema decides where each association is stored from the model
   - both DAOs write and read their own column; the consumer sets both ends in one transaction and deletes a replaced part explicitly.
 - An association with two single-valued ends that is not a composition fails generation, naming the association, because nothing in the model decides which end stores it.
 
+### Schema scripts
+
+`Mycelium.SDK.Dal` delivers the schema as scripts that a consumer applies in name order. `AutoGenSql/0001_initial.sql` is the generated schema of `Mycelium.Model.Fabric` 0.5.0 and is never regenerated or edited. A later schema change replaces the expected file `Expected/UML/AutoGenSql/schema.sql` and adds a handwritten upgrade script `Mycelium.SDK.Dal/Sql/NNNN_<what_changes>.sql`, numbered without a gap. A packaged script never changes after its release.
+
 ### Type repositories (Fabric persistence)
 
 `UmlRepositoryGenerator` generates, for Fabric's FunctionalDataServer, a repository that reads the objects of a class that has subclasses through the DAOs of the concrete classes of its subtree, and the provider that resolves those repositories by class kind.

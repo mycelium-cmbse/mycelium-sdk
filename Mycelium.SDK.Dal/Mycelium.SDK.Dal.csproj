@@ -26,7 +26,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <EmbeddedResource Include="AutoGenSql\*.sql" LogicalName="Mycelium.SDK.Dal.AutoGenSql.%(Filename)%(Extension)"/>
+        <EmbeddedResource Include="AutoGenSql\*.sql;Sql\*.sql" LogicalName="Mycelium.SDK.Dal.Sql.%(Filename)%(Extension)"/>
     </ItemGroup>
 
 </Project>
