@@ -65,8 +65,8 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         /// </exception>
         /// <exception cref="InvalidOperationException">
         /// Thrown when the model does not contain exactly one Fabric package, when a class has more than one parent, when a required composite
-        /// property has an abstract type, or when a property whose identifiers a service collects is typed by a class that is not among the
-        /// generated classes; nothing is written in any case.
+        /// property has an abstract type, when a property whose identifiers a service collects is typed by a class that is not among the
+        /// generated classes, or when an owner reference is typed by a class that is abstract or has subclasses; nothing is written in any case.
         /// </exception>
         public override async Task GenerateAsync(XmiReaderResult xmiReaderResult, DirectoryInfo outputDirectory)
         {
@@ -74,8 +74,6 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
             ArgumentNullException.ThrowIfNull(outputDirectory);
 
             var payload = CreateHandlebarsPayload(xmiReaderResult);
-
-            this.Handlebars.RegisterServiceHierarchyClassHelper(payload.Classes);
 
             var concreteClasses = QueryConcreteClasses(payload.Classes);
 
@@ -124,7 +122,8 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
 
         /// <summary>
         /// Renders the service of one class without writing it, after checking that the class has at most one parent, that no required part
-        /// the class declares has an abstract type and that every property whose identifiers the service collects is typed by a generated class.
+        /// the class declares has an abstract type, that every property whose identifiers the service collects is typed by a generated class and
+        /// that every owner reference is typed by a concrete class without subclasses.
         /// </summary>
         /// <param name="umlClass">
         /// The UML class whose service is rendered: generic for a class that is abstract or has subclasses, followed for a concrete class with
@@ -137,8 +136,9 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
         /// The <c>&lt;Class&gt;Service.cs</c> filename and its formatted source.
         /// </returns>
         /// <exception cref="InvalidOperationException">
-        /// Thrown when the class has more than one parent, when a required composite property of the class has an abstract type, or when a
-        /// property whose identifiers the service collects is typed by a class that is not among <paramref name="generatedClasses" />.
+        /// Thrown when the class has more than one parent, when a required composite property of the class has an abstract type, when a
+        /// property whose identifiers the service collects is typed by a class that is not among <paramref name="generatedClasses" />, or when an
+        /// owner reference of the class is typed by a class that is abstract or has subclasses.
         /// </exception>
         private GeneratedFile RenderService(IClass umlClass, IReadOnlyCollection<IClass> generatedClasses)
         {
@@ -161,6 +161,16 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
             {
                 throw new InvalidOperationException(
                     $"Property '{propertyOfUngeneratedType.Describe()}' is typed by class '{propertyOfUngeneratedType.Type.Name}', which is not among the generated classes, so Fabric has no DAO for the class kind its identifiers are collected under.");
+            }
+
+            var ownerReferenceOfGenericType = umlClass.QueryOwnerReferenceProperties()
+                .FirstOrDefault(property => property.Type is IClass ownerClass && ownerClass.QueryIsAbstractOrHasSubclasses());
+
+            if (ownerReferenceOfGenericType != null)
+            {
+                throw new InvalidOperationException(
+                    $"Property '{ownerReferenceOfGenericType.Describe()}' is an owner reference typed by class '{ownerReferenceOfGenericType.Type.Name}', which is abstract or has " +
+                    "subclasses, so the owner step, which resolves the service of the owner from that one class, could not read an owner of a subclass.");
             }
 
             var generatedCode = this.CodeCleanup(this.Templates[ServiceTemplateName](umlClass));

@@ -746,6 +746,23 @@ namespace Mycelium.SDK.CodeGenerator.Extensions
             }
 
             /// <summary>
+            /// Determines whether the class is abstract or has at least one subclass. The traversal is uml4net's
+            /// <c>QueryAllDescendantSpecializations</c>, which covers the whole loaded model.
+            /// </summary>
+            /// <returns>
+            /// <see langword="true" /> when the class is abstract or another class of the loaded model specializes it directly or indirectly.
+            /// </returns>
+            /// <exception cref="ArgumentNullException">
+            /// Thrown when the class is <see langword="null" />.
+            /// </exception>
+            public bool QueryIsAbstractOrHasSubclasses()
+            {
+                ArgumentNullException.ThrowIfNull(umlClass);
+
+                return umlClass.IsAbstract || umlClass.QueryAllDescendantSpecializations().Count > 0;
+            }
+
+            /// <summary>
             /// Determines whether an object of the class is required by modeled multiplicity to have a composite owner, by the rule of the schema's
             /// mandatory-owner check applied to every reference of the model.
             /// </summary>

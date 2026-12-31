@@ -67,7 +67,7 @@ namespace Mycelium.SDK.CodeGenerator.Generators.UmlHandleBarsGenerators
             var payload = CreateHandlebarsPayload(xmiReaderResult);
 
             var repositoryClasses = payload.Classes
-                .Where(umlClass => umlClass.IsAbstract || umlClass.QueryAllDescendantSpecializations().Count > 0)
+                .Where(umlClass => umlClass.QueryIsAbstractOrHasSubclasses())
                 .ToArray();
 
             var generatedFiles = repositoryClasses
